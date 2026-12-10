@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
@@ -115,9 +117,11 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.DetailView
 import com.example.ui.viewmodel.MusicTab
 import com.example.ui.viewmodel.MusicViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -313,12 +317,16 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            // A greeting instead of the app name: the launcher and about info keep it.
                             Text(
-                                text = "JY Music",
+                                text = timeOfDayGreeting(),
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 23.sp,
-                                letterSpacing = (-0.5).sp
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("home_greeting")
                             )
                         }
 
@@ -972,4 +980,28 @@ private fun RescanLibraryButton(
             fontSize = 12.sp
         )
     }
+}
+
+/**
+ * Short time-of-day greeting for the library header. Recomputed every quarter of an hour, so the
+ * header still says good morning when the phone is picked up at noon.
+ */
+@Composable
+private fun timeOfDayGreeting(): String {
+    val greeting by produceState(initialValue = greetingForHour(currentHour())) {
+        while (true) {
+            delay(15 * 60 * 1000L)
+            value = greetingForHour(currentHour())
+        }
+    }
+    return greeting
+}
+
+private fun currentHour(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+private fun greetingForHour(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    // Late night keeps "good evening": "good night" reads as a goodbye.
+    else -> "Good evening"
 }
