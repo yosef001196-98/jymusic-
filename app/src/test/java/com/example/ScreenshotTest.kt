@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * Renders key screens to PNG files that CI uploads as an artifact.
@@ -59,13 +60,16 @@ class ScreenshotTest {
 
     private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    private fun shoot(name: String, fromDialog: Boolean = false, content: @Composable () -> Unit) {
         try {
             // Infinite animations would keep Compose busy forever, so drive the clock by hand.
             rule.mainClock.autoAdvance = false
             rule.setContent(content)
             rule.mainClock.advanceTimeBy(1200)
-            val view: View = rule.activity.window.decorView
+            // A Compose Dialog draws into its own window, so the activity's decor view stays
+            // black; capture the dialog window when the screen under test is a dialog.
+            val dialogView = if (fromDialog) ShadowDialog.getLatestDialog()?.window?.decorView else null
+            val view: View = dialogView ?: rule.activity.window.decorView
             if (view.width == 0 || view.height == 0) {
                 view.measure(
                     View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
@@ -152,16 +156,15 @@ class ScreenshotTest {
 
     @Test
     fun lyricsScreen() {
-        shoot("lyrics_screen") {
-            Box(Modifier.fillMaxSize().background(PitchBlack)) {
-                AutoLyricsDialog(
-                    song = songs[4],
-                    manualLyrics = "Yeah, I've been tryna call\nI've been on my own for long enough\nMaybe you can show me how to love",
-                    positionMs = null,
-                    onDismiss = {},
-                    onSaveManualLyrics = {}
-                )
-            }
+        // Manual lyrics keep this deterministic: the screen shows them without a network call.
+        shoot("lyrics_screen", fromDialog = true) {
+            AutoLyricsDialog(
+                song = songs[4],
+                manualLyrics = "Yeah, I've been tryna call\nI've been on my own for long enough\nMaybe you can show me how to love\nI've been looking for somebody",
+                positionMs = null,
+                onDismiss = {},
+                onSaveManualLyrics = {}
+            )
         }
     }
 }
