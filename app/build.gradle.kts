@@ -16,10 +16,10 @@ android {
     applicationId = "com.aistudio.jymusic.mzkq"
     minSdk = 24
     targetSdk = 36
-    // The in-app updater compares the published release's versionCode with this one, so both
-    // numbers have to move together for every build that is published.
-    versionCode = 11
-    versionName = "1.10"
+    // Both numbers move together for every published build; the version line under the songs
+    // list shows them, so two builds can always be told apart.
+    versionCode = 12
+    versionName = "1.11"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
