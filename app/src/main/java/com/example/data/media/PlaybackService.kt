@@ -468,6 +468,45 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Removes an upcoming song. The song that is playing now cannot be removed here. */
+    fun removeFromQueue(index: Int) {
+        if (index !in activeQueue.indices) return
+        if (index <= player.currentMediaItemIndex) return
+        val updated = activeQueue.toMutableList().apply { removeAt(index) }
+        activeQueue = updated
+        if (!_playerState.value.isShuffle) originalQueue = updated
+        try {
+            player.removeMediaItem(index)
+        } catch (e: Exception) {
+            Log.w("PlaybackService", "Error removing queue item", e)
+        }
+        _playerState.value = _playerState.value.copy(queue = updated, queueIndex = player.currentMediaItemIndex)
+    }
+
+    /** Moves an upcoming song to another upcoming position. */
+    fun moveInQueue(from: Int, to: Int) {
+        val current = player.currentMediaItemIndex
+        if (from !in activeQueue.indices || to !in activeQueue.indices || from == to) return
+        if (from <= current || to <= current) return
+        val updated = activeQueue.toMutableList()
+        val item = updated.removeAt(from)
+        updated.add(to, item)
+        activeQueue = updated
+        if (!_playerState.value.isShuffle) originalQueue = updated
+        try {
+            player.moveMediaItem(from, to)
+        } catch (e: Exception) {
+            Log.w("PlaybackService", "Error moving queue item", e)
+        }
+        _playerState.value = _playerState.value.copy(queue = updated, queueIndex = player.currentMediaItemIndex)
+    }
+
+    /** Drops a song (for example a deleted file) from the upcoming part of the queue. */
+    fun removeSongFromQueue(songId: String) {
+        val idx = activeQueue.indexOfFirst { it.id == songId }
+        if (idx >= 0) removeFromQueue(idx)
+    }
+
     fun setSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
         if (minutes <= 0) {
