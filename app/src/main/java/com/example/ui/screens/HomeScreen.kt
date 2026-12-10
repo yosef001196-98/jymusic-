@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -97,6 +98,7 @@ import com.example.data.model.formatSongCount
 import com.example.ui.components.AlbumCard
 import com.example.ui.components.ArtistCard
 import com.example.ui.components.AutoLyricsDialog
+import com.example.ui.components.CoverCropDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DetailViewScreen
@@ -244,6 +246,12 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
         )
     }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+
+    // Cover editing: pick a picture, crop it square, then store it on the song.
+    var coverCropUri by remember { mutableStateOf<Uri?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { picked -> if (picked != null) coverCropUri = picked }
     val askedOnce = rememberSaveable { mutableStateOf(false) }
 
     fun audioPermission(): String =
@@ -944,8 +952,26 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
             EditTrackTagsDialog(
                 song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.showEditTagsDialog.value = false },
+                onChangeCover = {
+                    coverPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onResetCover = { songForMenu?.let { viewModel.resetSongCover(it) } },
                 onSave = { newTitle, newArtist ->
                     viewModel.updateSongTags(songForMenu!!, newTitle, newArtist)
+                }
+            )
+        }
+
+        val cropUri = coverCropUri
+        if (cropUri != null) {
+            CoverCropDialog(
+                source = cropUri,
+                onDismiss = { coverCropUri = null },
+                onCropped = { square ->
+                    coverCropUri = null
+                    songForMenu?.let { viewModel.setSongCover(it, square) }
                 }
             )
         }
