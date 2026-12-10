@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.Song
-import com.example.ui.theme.BrandGreen
+import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.SurfaceDark2
 import com.example.ui.theme.SurfaceDark3
 import com.example.ui.theme.TextPrimary
@@ -61,18 +61,19 @@ fun SongItemRow(
     onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalJyPalette.current
     val haptic = LocalHapticFeedback.current
 
     val backgroundColor by animateColorAsState(
         targetValue = when {
-            isSelected -> BrandGreen.copy(alpha = 0.15f)
-            isCurrent -> SurfaceDark2
+            isSelected -> palette.accent.copy(alpha = 0.15f)
+            isCurrent -> palette.surface
             else -> Color.Transparent
         },
         label = "bgColor"
     )
 
-    val borderColor = if (isSelected) BrandGreen else Color.Transparent
+    val borderColor = if (isSelected) palette.accent else Color.Transparent
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -95,7 +96,7 @@ fun SongItemRow(
             Icon(
                 imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = if (isSelected) "Selected" else "Not selected",
-                tint = if (isSelected) BrandGreen else TextSecondary,
+                tint = if (isSelected) palette.accent else palette.textSecondary,
                 modifier = Modifier.padding(end = 12.dp).size(26.dp)
             )
         }
@@ -105,7 +106,7 @@ fun SongItemRow(
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(SurfaceDark3),
+                .background(palette.surfaceHighest),
             contentAlignment = Alignment.Center
         ) {
             if (!song.albumArtUri.isNullOrEmpty()) {
@@ -119,7 +120,7 @@ fun SongItemRow(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = TextSecondary,
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -140,13 +141,13 @@ fun SongItemRow(
                     Icon(
                         imageVector = Icons.Default.Favorite,
                         contentDescription = "Liked",
-                        tint = BrandGreen,
+                        tint = palette.accent,
                         modifier = Modifier.padding(end = 6.dp).size(13.dp)
                     )
                 }
                 Text(
                     text = song.title,
-                    color = if (isCurrent) BrandGreen else TextPrimary,
+                    color = if (isCurrent) palette.accent else palette.textPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
                     maxLines = 1,
@@ -156,7 +157,7 @@ fun SongItemRow(
             Text(
                 text = if (song.artist.isBlank() || song.artist.startsWith("Unknown", ignoreCase = true) || song.artist == "<unknown>")
                     song.folderName else song.artist,
-                color = TextSecondary,
+                color = palette.textSecondary,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
