@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -277,6 +278,27 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _toastMessage.emit("Updated tags for \"$validTitle\"")
             showEditTagsDialog.value = false
             songForMenu.value = null
+        }
+    }
+
+    /** Saves a cover the user cropped and points the song at it. */
+    fun setSongCover(song: Song, square: Bitmap) {
+        viewModelScope.launch {
+            val uri = repository.saveCoverImage(song.id, square)
+            if (uri == null) {
+                _toastMessage.emit("Could not save that picture")
+            } else {
+                repository.setSongArtOverride(song.id, uri)
+                _toastMessage.emit("Cover updated")
+            }
+        }
+    }
+
+    /** Puts the album art back. */
+    fun resetSongCover(song: Song) {
+        viewModelScope.launch {
+            repository.clearSongArtOverride(song.id)
+            _toastMessage.emit("Cover reset to album art")
         }
     }
 
