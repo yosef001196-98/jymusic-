@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
@@ -54,6 +56,7 @@ fun SongItemRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMenuClick: () -> Unit,
+    onLikeClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -150,6 +153,23 @@ fun SongItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        // Like button
+        if (!isSelecting) {
+            IconButton(
+                onClick = onLikeClick,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("song_like_${song.id}")
+            ) {
+                Icon(
+                    imageVector = if (song.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (song.isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+                    tint = if (song.isLiked) BrandGreen else TextSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         // More Options Button
