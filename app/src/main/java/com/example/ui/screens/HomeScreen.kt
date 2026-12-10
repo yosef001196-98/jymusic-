@@ -898,25 +898,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
             )
         }
 
-        // Profile photo: pick a picture, crop it square, then keep it on the phone.
-        val profileCrop = profileCropUri
-        if (profileCrop != null) {
-            CoverCropDialog(
-                source = profileCrop,
-                onDismiss = { profileCropUri = null },
-                onCropped = { square ->
-                    profileCropUri = null
-                    val file = java.io.File(appContext.cacheDir, "profile_avatar.png")
-                    runCatching {
-                        file.outputStream().use { out ->
-                            square.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                        }
-                    }
-                    viewModel.updateProfile(prefs.profileName, Uri.fromFile(file))
-                }
-            )
-        }
-
         // Lark Player Style Speed Bottom Sheet
         if (showSpeedSheet) {
             PlaybackSpeedBottomSheet(
@@ -1067,6 +1048,25 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onRemovePhoto = { viewModel.clearProfilePhoto() },
                 onSave = { newName -> viewModel.updateProfile(newName, null) },
                 onClose = { showProfile = false }
+            )
+        }
+
+        // Profile photo: pick a picture, crop it square, then keep it on the phone.
+        val profileCrop = profileCropUri
+        if (profileCrop != null) {
+            CoverCropDialog(
+                source = profileCrop,
+                onDismiss = { profileCropUri = null },
+                onCropped = { square ->
+                    profileCropUri = null
+                    val file = java.io.File(appContext.cacheDir, "profile_avatar.png")
+                    runCatching {
+                        file.outputStream().use { out ->
+                            square.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                        }
+                    }
+                    viewModel.updateProfile(prefs.profileName, Uri.fromFile(file))
+                }
             )
         }
     }
