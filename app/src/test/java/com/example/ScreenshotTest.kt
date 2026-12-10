@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,8 @@ import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
 import com.example.ui.theme.DefaultPalette
+import com.example.ui.theme.JYColor
+import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.JyPalette
 import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.PitchBlack
@@ -313,6 +316,52 @@ class ScreenshotTest {
     fun miniCleanC() = shoot("mini_clean_c") {
         CompositionLocalProvider(LocalJyPalette provides greenTheme) {
             MiniPlayerSample(translucent = true, minimal = true)
+        }
+    }
+
+    // ---------------------------------------------------------------- the shipped bar
+
+    /**
+     * The app as it ships in 1.12: the real theme, the real rows, and MiniPlayer called exactly
+     * the way HomeScreen calls it - no optional arguments at all - so this is what the bar does
+     * in the app, not a variant of it.
+     */
+    @Test
+    fun realAppSongs() = shoot("real_app_songs") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                    Text(
+                        "Songs",
+                        color = JYColor.TextPrimary,
+                        fontSize = 26.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp)
+                    )
+                    repeat(3) {
+                        songs.forEachIndexed { i, s ->
+                            SongItemRow(
+                                song = s, isPlaying = false, isCurrent = i == 1,
+                                isSelecting = false, isSelected = false,
+                                onClick = {}, onLongClick = {}, onMenuClick = {}
+                            )
+                        }
+                    }
+                }
+                MiniPlayer(
+                    playerState = PlayerState(
+                        currentSong = songs[4],
+                        isPlaying = true,
+                        currentPositionMs = 67000,
+                        durationMs = 200000,
+                        queue = songs,
+                        queueIndex = 4
+                    ),
+                    onExpand = {},
+                    onTogglePlay = {},
+                    onNext = {},
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
+                )
+            }
         }
     }
 
