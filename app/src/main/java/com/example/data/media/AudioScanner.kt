@@ -15,8 +15,12 @@ import java.io.FileOutputStream
 
 class AudioScanner(private val context: Context) {
 
+    /**
+     * Finds every audio file the device indexes, on every volume. Nothing is hidden by the
+     * "is music" flag or by a minimum duration, so voice notes, recordings and short clips are
+     * part of the library too. Only files still being copied and files in the trash are skipped.
+     */
     suspend fun scanDeviceAudio(
-        minDurationMs: Long = 30000L,
         excludedFolderPaths: Set<String> = emptySet()
     ): List<Song> = withContext(Dispatchers.IO) {
         val songList = mutableListOf<Song>()
@@ -35,7 +39,8 @@ class AudioScanner(private val context: Context) {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DATA
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.DISPLAY_NAME
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             projectionList.add(MediaStore.MediaColumns.VOLUME_NAME)
@@ -43,9 +48,9 @@ class AudioScanner(private val context: Context) {
         }
         val projection = projectionList.toTypedArray()
 
-        // Skip files that are still being copied and files sitting in the trash.
+        // No IS_MUSIC and no duration floor any more: a full scan returns every audio row.
         val selection = buildString {
-            append("${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?")
+            append("${MediaStore.MediaColumns.SIZE} > 0")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 append(" AND ${MediaStore.MediaColumns.IS_PENDING} = 0")
             }
@@ -53,7 +58,6 @@ class AudioScanner(private val context: Context) {
                 append(" AND ${MediaStore.MediaColumns.IS_TRASHED} = 0")
             }
         }
-        val selectionArgs = arrayOf(minDurationMs.toString())
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         try {
@@ -61,7 +65,7 @@ class AudioScanner(private val context: Context) {
                 collection,
                 projection,
                 selection,
-                selectionArgs,
+                null,
                 sortOrder
             )
 
@@ -73,6 +77,7 @@ class AudioScanner(private val context: Context) {
                 val durationColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val albumIdColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val dataColumn = it.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val displayNameColumn = it.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                 val volumeColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     it.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
                 } else -1
@@ -82,7 +87,11 @@ class AudioScanner(private val context: Context) {
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idColumn)
-                    val title = it.getString(titleColumn) ?: "Track $id"
+                    // Rows that carry no title (voice notes, recordings) fall back to the file name.
+                    val displayName = if (displayNameColumn >= 0) it.getString(displayNameColumn) else null
+                    val title = it.getString(titleColumn)?.takeIf { t -> t.isNotBlank() }
+                        ?: displayName?.substringBeforeLast('.')?.takeIf { n -> n.isNotBlank() }
+                        ?: "Track $id"
                     val artist = it.getString(artistColumn).let { a ->
                         if (a.isNullOrBlank() || a == "<unknown>") "Unknown Artist" else a
                     }

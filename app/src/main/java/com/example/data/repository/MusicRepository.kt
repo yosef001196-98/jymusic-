@@ -106,12 +106,12 @@ class MusicRepository(
         }
     }
 
-    suspend fun scanDeviceTracks() = withContext(Dispatchers.IO) {
+    /** Rebuilds the library from the device and returns how many audio files were found. */
+    suspend fun scanDeviceTracks(): Int = withContext(Dispatchers.IO) {
         _isScanning.value = true
         try {
-            val minDuration = if (userPreferences.value.ignoreShortTracks) 30000L else 5000L
             val excludedPaths = playlistDao.getExcludedFolders().first().map { it.folderPath }.toSet()
-            val deviceTracks = scanner.scanDeviceAudio(minDuration, excludedPaths)
+            val deviceTracks = scanner.scanDeviceAudio(excludedPaths)
             _rawDeviceSongs.value = deviceTracks
 
             if (deviceTracks.isNotEmpty()) {
@@ -142,8 +142,10 @@ class MusicRepository(
                     )
                 }
             }
+            deviceTracks.size
         } catch (e: Exception) {
             e.printStackTrace()
+            0
         } finally {
             _isScanning.value = false
         }

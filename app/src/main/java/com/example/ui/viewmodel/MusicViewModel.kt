@@ -35,13 +35,12 @@ sealed class DetailView {
     data class FolderView(val folderName: String, val songs: List<Song>) : DetailView()
 }
 
-// Folders tab placed at the END as requested in Module 3
+// Folders are no longer a separate library section: every song lives in the one flat Songs list.
 enum class MusicTab(val title: String) {
     SONGS("Songs"),
     PLAYLISTS("Playlists"),
     ARTISTS("Artists"),
-    ALBUMS("Albums"),
-    FOLDERS("Folders")
+    ALBUMS("Albums")
 }
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
@@ -386,10 +385,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun scanDevice() {
         viewModelScope.launch {
-            _toastMessage.emit("Scanning device for music...")
-            repository.scanDeviceTracks()
-            val count = repository.allSongs.value.filter { !it.isDemo }.size
-            _toastMessage.emit("Found $count device tracks")
+            _toastMessage.emit("Scanning device for audio...")
+            val found = repository.scanDeviceTracks()
+            _toastMessage.emit(
+                if (found == 0) "No audio files found on this device"
+                else "Found $found audio files"
+            )
         }
     }
 

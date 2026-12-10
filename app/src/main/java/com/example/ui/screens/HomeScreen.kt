@@ -84,7 +84,6 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.data.model.Song
-import com.example.data.model.SongFolder
 import com.example.data.model.formatSongCount
 import com.example.ui.components.AlbumCard
 import com.example.ui.components.ArtistCard
@@ -94,7 +93,6 @@ import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.EditTrackTagsDialog
 import com.example.ui.components.EqualizerDialog
-import com.example.ui.components.FolderCard
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.NewPlaylistCard
 import com.example.ui.components.NowPlayingSheet
@@ -129,7 +127,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val isScanning by viewModel.isScanning.collectAsState()
     val playlistsWithArt by viewModel.playlistsWithArt.collectAsState()
     val customPlaylists by viewModel.customPlaylists.collectAsState()
-    val songFolders by viewModel.songFolders.collectAsState()
     val userPrefs by viewModel.userPreferences.collectAsState()
 
     val selectedTab by viewModel.selectedTab.collectAsState()
@@ -553,13 +550,14 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                             fontSize = 14.sp
                                                         )
                                                         Text(
-                                                            text = "Tap Scan to load your device music files.",
+                                                            text = "No audio files found yet. Tap Rescan to scan this device.",
                                                             color = TextSecondary,
                                                             fontSize = 12.sp
                                                         )
                                                     }
                                                     Button(
                                                         onClick = { requestScan() },
+                                                        enabled = !isScanning,
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = BrandGreen,
                                                             contentColor = PitchBlack
@@ -567,7 +565,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                         shape = RoundedCornerShape(20.dp),
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                                     ) {
-                                                        Text("Scan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                        Text(
+                                                            text = if (isScanning) "Scanning" else "Rescan",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.sp
+                                                        )
                                                     }
                                                 }
                                             }
@@ -580,16 +582,22 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = "All Songs",
-                                                fontSize = 19.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            )
-                                            Text(
-                                                text = formatSongCount(allSongs.size),
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
+                                            Column {
+                                                Text(
+                                                    text = "All Songs",
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary
+                                                )
+                                                Text(
+                                                    text = formatSongCount(allSongs.size),
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                            RescanLibraryButton(
+                                                isScanning = isScanning,
+                                                onClick = { requestScan() }
                                             )
                                         }
                                     }
@@ -732,35 +740,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                 }
                             }
 
-                            // 4: FOLDERS TAB (Lark Player Style - at the END)
-                            MusicTab.FOLDERS -> {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                    contentPadding = PaddingValues(bottom = 120.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    item {
-                                        Text(
-                                            text = "Music Folders (${songFolders.size})",
-                                            fontSize = 19.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextPrimary,
-                                            modifier = Modifier.padding(vertical = 10.dp)
-                                        )
-                                    }
-
-                                    items(songFolders, key = { it.name }) { folder ->
-                                        FolderCard(
-                                            folder = folder,
-                                            onClick = {
-                                                viewModel.openDetail(
-                                                    DetailView.FolderView(folder.name, folder.songs)
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -950,5 +929,47 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 }
             )
         }
+    }
+}
+
+/**
+ * The explicit rescan action: walks the device, adds every audio file it finds and refreshes the
+ * library. Sits in the All Songs header so it is visible without opening a menu.
+ */
+@Composable
+private fun RescanLibraryButton(
+    isScanning: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceDark2)
+            .clickable(enabled = !isScanning, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("rescan_library_btn")
+    ) {
+        if (isScanning) {
+            CircularProgressIndicator(
+                color = BrandGreen,
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = null,
+                tint = BrandGreen,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = if (isScanning) "Scanning" else "Rescan",
+            color = BrandGreen,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
     }
 }
