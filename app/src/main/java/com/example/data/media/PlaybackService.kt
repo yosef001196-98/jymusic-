@@ -509,6 +509,8 @@ class PlaybackService : MediaSessionService() {
 
     fun setSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
+        // A cancelled fade must not leave the music quiet.
+        try { player.volume = 1f } catch (e: Exception) { }
         if (minutes <= 0) {
             _playerState.value = _playerState.value.copy(sleepTimerMinutesRemaining = null)
             return
@@ -526,7 +528,17 @@ class PlaybackService : MediaSessionService() {
                 )
             }
             if (isActive) {
-                player.pause()
+                // Fade the volume out over ten seconds instead of cutting the music off.
+                val steps = 20
+                for (i in 1..steps) {
+                    if (!isActive) break
+                    player.volume = 1f - i / steps.toFloat()
+                    delay(500L)
+                }
+                if (isActive) {
+                    player.pause()
+                    player.volume = 1f
+                }
             }
         }
     }
