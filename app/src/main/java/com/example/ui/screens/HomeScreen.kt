@@ -820,7 +820,8 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
             // would open nothing, because the screen reads lyricsSong.
             onOpenLyrics = { playerState.currentSong?.let { viewModel.openLyrics(it) } },
             onOpenSleepTimer = { viewModel.showSleepTimerDialog.value = true },
-            onOpenEqualizer = { viewModel.showEqualizerDialog.value = true }
+            onOpenEqualizer = { viewModel.showEqualizerDialog.value = true },
+            onOpenQueue = { viewModel.showQueueSheet.value = true }
         )
 
         // Three Dots Options Bottom Sheet
@@ -895,6 +896,17 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                 initialSettings = playerState.equalizerSettings,
                 onDismiss = { viewModel.showEqualizerDialog.value = false },
                 onSave = { viewModel.updateEqualizer(it) }
+            )
+        }
+
+        val showQueue by viewModel.showQueueSheet.collectAsState()
+        if (showQueue) {
+            com.example.ui.components.QueueSheet(
+                queue = playerState.queue,
+                currentIndex = playerState.queueIndex,
+                onDismiss = { viewModel.showQueueSheet.value = false },
+                onMove = { from, to -> viewModel.moveInQueue(from, to) },
+                onRemove = { viewModel.removeFromQueue(it) }
             )
         }
 
