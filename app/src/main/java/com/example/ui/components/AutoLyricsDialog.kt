@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,7 +91,8 @@ fun AutoLyricsDialog(
     manualLyrics: String?,
     positionMs: Long?,
     onDismiss: () -> Unit,
-    onSaveManualLyrics: (String) -> Unit
+    onSaveManualLyrics: (String) -> Unit,
+    onSeek: ((Long) -> Unit)? = null
 ) {
     val viewModel: AutoLyricsViewModel = viewModel(
         key = "auto-lyrics-${song.id}",
@@ -127,6 +129,7 @@ fun AutoLyricsDialog(
                         else -> AutoBody(
                             state = state,
                             positionMs = positionMs,
+                            onSeek = onSeek,
                             onSearch = viewModel::searchAgain,
                             onTitle = viewModel::updateSearchTitle,
                             onArtist = viewModel::updateSearchArtist
@@ -187,7 +190,7 @@ private fun Header(song: Song, onDismiss: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "كلمات الأغنية",
+                text = "ترجمة",
                 color = TextPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold
@@ -249,6 +252,7 @@ private fun ManualBody(
 private fun AutoBody(
     state: AutoLyricsUiState,
     positionMs: Long?,
+    onSeek: ((Long) -> Unit)?,
     onSearch: () -> Unit,
     onTitle: (String) -> Unit,
     onArtist: (String) -> Unit
@@ -289,6 +293,7 @@ private fun AutoBody(
                     translation = state.translation,
                     showTranslation = state.showTranslation,
                     activeIndex = activeIndex,
+                    onSeek = onSeek,
                     modifier = Modifier.weight(1f)
                 )
                 if (state.showSearch) {
@@ -410,7 +415,8 @@ private fun LyricsList(
     translation: List<String>?,
     showTranslation: Boolean,
     activeIndex: Int,
-    modifier: Modifier = Modifier.fillMaxSize()
+    modifier: Modifier = Modifier.fillMaxSize(),
+    onSeek: ((Long) -> Unit)? = null
 ) {
     if (lines.isEmpty()) {
         CenteredNote("مفيش كلام أعرضه", "المصدر رجّع نتيجة فاضية.")
@@ -419,7 +425,8 @@ private fun LyricsList(
     val listState = rememberLazyListState()
 
     LaunchedEffect(activeIndex) {
-        if (activeIndex >= 0) listState.animateScrollToItem(activeIndex)
+        // Keep the current line a couple of rows from the top so the next lines stay visible.
+        if (activeIndex >= 0) listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
     }
 
     LazyColumn(
@@ -431,6 +438,11 @@ private fun LyricsList(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(
+                        // Only lines that carry a real timestamp can be tapped to seek.
+                        if (onSeek != null && line.isTimed) Modifier.clickable { onSeek(line.startMs) }
+                        else Modifier
+                    )
                     .padding(vertical = 5.dp)
             ) {
                 Text(
