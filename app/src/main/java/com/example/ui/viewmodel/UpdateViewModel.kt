@@ -120,6 +120,21 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                         totalBytes = if (total > 0) total else _state.value.totalBytes
                     )
                 }
+                val problem = ApkInstaller.inspect(context, file)
+                if (problem != null) {
+                    downloadedApk = null
+                    file.delete()
+                    _state.value = _state.value.copy(
+                        phase = if (problem == ApkInstaller.Problem.DIFFERENT_SIGNATURE) {
+                            UpdatePhase.INCOMPATIBLE
+                        } else {
+                            UpdatePhase.ERROR
+                        },
+                        downloadedBytes = 0L,
+                        message = messageFor(problem)
+                    )
+                    return@launch
+                }
                 downloadedApk = file
                 _state.value = _state.value.copy(
                     phase = UpdatePhase.READY,
@@ -175,12 +190,45 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             )
             return
         }
+        if (!ApkInstaller.canInstall(context)) {
+            _state.value = _state.value.copy(
+                phase = UpdatePhase.NEEDS_PERMISSION,
+                message = "Android needs your permission before JY Music can install an app. " +
+                    "Turn on \"Allow from this source\", come back and tap Install now.",
+                sheetVisible = true
+            )
+            return
+        }
         if (!ApkInstaller.open(context, file)) {
             _state.value = _state.value.copy(
                 phase = UpdatePhase.READY,
                 message = "This phone has no installer to open the file with."
             )
         }
+    }
+
+    /** Opens the per-app "install unknown apps" screen; the user flips the switch there. */
+    fun openInstallPermission() {
+        try {
+            context.startActivity(ApkInstaller.unknownSourcesSettings(context))
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(
+                phase = UpdatePhase.NEEDS_PERMISSION,
+                message = "Couldn't open that screen. Go to Settings > Apps > JY Music > " +
+                    "Install unknown apps and allow it there."
+            )
+        }
+    }
+
+    private fun messageFor(problem: ApkInstaller.Problem): String = when (problem) {
+        ApkInstaller.Problem.DIFFERENT_SIGNATURE ->
+            "This build is signed with a different key from the copy on this phone, so Android " +
+                "won't install it over the old one. Uninstall JY Music and install the new " +
+                "version from the release page once; updates install here from then on."
+        ApkInstaller.Problem.WRONG_APP, ApkInstaller.Problem.NOT_AN_APK ->
+            "The file that downloaded isn't a JY Music update. Try again."
+        ApkInstaller.Problem.NOT_NEWER ->
+            "That build isn't newer than the one on this phone. Nothing to install."
     }
 
     private fun messageFor(failure: UpdateCheck.Failed): String = when (failure.reason) {
