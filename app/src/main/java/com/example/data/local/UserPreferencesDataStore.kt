@@ -38,7 +38,7 @@ class UserPreferencesDataStore(private val context: Context) {
             themeMode = prefs[KEY_THEME] ?: "DARK",
             ignoreShortTracks = prefs[KEY_IGNORE_SHORT] ?: true,
             pauseOnDisconnect = prefs[KEY_PAUSE_DISCONNECT] ?: true,
-            profileName = prefs[KEY_PROFILE_NAME] ?: "JY Listener",
+            profileName = prefs[KEY_PROFILE_NAME] ?: "",
             profileAvatarUri = prefs[KEY_AVATAR_PATH],
             equalizerBass = prefs[KEY_EQ_BASS] ?: 0,
             equalizerMid = prefs[KEY_EQ_MID] ?: 0,
@@ -87,6 +87,11 @@ class UserPreferencesDataStore(private val context: Context) {
 
     suspend fun setProfileName(name: String) {
         context.dataStore.edit { it[KEY_PROFILE_NAME] = name }
+    }
+
+    suspend fun clearProfileAvatar() = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it.remove(KEY_AVATAR_PATH) }
+        File(context.filesDir, "jy_profile_avatar.jpg").delete()
     }
 
     suspend fun saveProfileAvatar(uri: Uri?): String? = withContext(Dispatchers.IO) {
