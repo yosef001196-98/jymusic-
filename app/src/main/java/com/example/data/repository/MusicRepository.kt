@@ -53,13 +53,24 @@ class MusicRepository(
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning
 
+    // Songs the user hid from the library. Kept in a small preferences file; nothing is deleted.
+    private val hiddenPrefs = context.getSharedPreferences("jym_hidden", Context.MODE_PRIVATE)
+    private val _hiddenIds = MutableStateFlow<Set<String>>(hiddenPrefs.getStringSet("ids", emptySet()) ?: emptySet())
+
+    fun hideSongs(ids: Collection<String>) {
+        val next = _hiddenIds.value + ids
+        hiddenPrefs.edit().putStringSet("ids", next).apply()
+        _hiddenIds.value = next
+    }
+
     val excludedFolders: Flow<List<ExcludedFolderEntity>> = playlistDao.getExcludedFolders()
 
     // Flow of all songs merging scanner results and Room metadata
     val allSongs: StateFlow<List<Song>> = combine(
         _rawDeviceSongs,
-        songMetaDao.getAllSongs()
-    ) { scannedList, dbMetaList ->
+        songMetaDao.getAllSongs(),
+        _hiddenIds
+    ) { scannedList, dbMetaList, hidden ->
         val metaMap = dbMetaList.associateBy { it.songId }
         val baseList = if (scannedList.isNotEmpty()) {
             scannedList
@@ -67,21 +78,27 @@ class MusicRepository(
             scanner.getCuratedShowcaseSongs()
         }
 
+        // A track saved in several folders is one track: if any copy is liked, all are.
+        val likedKeys = baseList
+            .filter { metaMap[it.id]?.isLiked == true }
+            .map { trackKey(it.title, it.artist, it.durationMs) }
+            .toSet()
         baseList.map { song ->
             val meta = metaMap[song.id]
             if (meta != null) {
                 song.copy(
                     title = meta.title.ifBlank { song.title },
                     artist = meta.artist.ifBlank { song.artist },
-                    isLiked = meta.isLiked,
+                    isLiked = trackKey(song.title, song.artist, song.durationMs) in likedKeys,
                     playCount = meta.playCount,
                     lastPlayed = meta.lastPlayed,
                     lyrics = meta.lyrics ?: song.lyrics
                 )
             } else {
-                song
+                song.copy(isLiked = trackKey(song.title, song.artist, song.durationMs) in likedKeys)
             }
         }
+            .filter { it.id !in hidden }
             // The same track saved in several folders shows up once. Same title, artist and length
             // (to the second) count as the same track; a liked copy wins.
             .sortedByDescending { it.isLiked }
@@ -157,10 +174,17 @@ class MusicRepository(
     }
 
     suspend fun toggleLike(song: Song) = withContext(Dispatchers.IO) {
-        ensureSongEntityExists(song)
-        // Read the stored flag, not the caller's copy, which can be stale.
-        val newLiked = !(songMetaDao.getSongById(song.id)?.isLiked ?: false)
-        songMetaDao.updateLiked(song.id, newLiked)
+        // Every copy of the same track shares one liked state. Read the stored flags, not the
+        // caller's copy, which can be stale.
+        val key = trackKey(song.title, song.artist, song.durationMs)
+        val copies = (_rawDeviceSongs.value + song).filter { trackKey(it.title, it.artist, it.durationMs) == key }
+            .distinctBy { it.id }
+        val anyLiked = copies.any { songMetaDao.getSongById(it.id)?.isLiked == true }
+        val newLiked = !anyLiked
+        copies.forEach {
+            ensureSongEntityExists(it)
+            songMetaDao.updateLiked(it.id, newLiked)
+        }
         newLiked
     }
 
@@ -254,6 +278,23 @@ class MusicRepository(
         _rawDeviceSongs.value = _rawDeviceSongs.value.filter { it.id != song.id }
     }
 
+    suspend fun deleteSongs(songs: List<Song>) {
+        songs.forEach { deleteSong(it) }
+    }
+
+    fun buildDeleteRequest(songs: List<Song>): android.content.IntentSender? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
+        return try {
+            android.provider.MediaStore.createDeleteRequest(
+                context.contentResolver,
+                songs.map { Uri.parse(it.uriString) }
+            ).intentSender
+        } catch (e: Exception) {
+            Log.w("MusicRepository", "Could not build delete request", e)
+            null
+        }
+    }
+
     /** Android 11+ needs the user's confirmation before an app deletes someone else's audio file. */
     fun buildDeleteRequest(song: Song): android.content.IntentSender? {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
@@ -324,3 +365,6 @@ class MusicRepository(
         }
     }
 }
+
+private fun trackKey(title: String, artist: String, durationMs: Long): String =
+    "${title.trim().lowercase()}|${artist.trim().lowercase()}|${durationMs / 1000}"
