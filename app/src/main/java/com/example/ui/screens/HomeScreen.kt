@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,29 +68,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.data.model.Song
-import com.example.data.model.SongFolder
 import com.example.data.model.formatSongCount
 import com.example.ui.components.AlbumCard
 import com.example.ui.components.ArtistCard
+import com.example.ui.components.AutoLyricsDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.EditTrackTagsDialog
 import com.example.ui.components.EqualizerDialog
-import com.example.ui.components.FolderCard
-import com.example.ui.components.LyricsDialog
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.NewPlaylistCard
 import com.example.ui.components.NowPlayingSheet
@@ -96,6 +107,7 @@ import com.example.ui.components.SleepTimerDialog
 import com.example.ui.components.SongInfoDialog
 import com.example.ui.components.SongItemRow
 import com.example.ui.components.SongOptionsBottomSheet
+import com.example.ui.components.UpdateSheet
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandGreenGlow
 import com.example.ui.theme.PitchBlack
@@ -107,19 +119,21 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.DetailView
 import com.example.ui.viewmodel.MusicTab
 import com.example.ui.viewmodel.MusicViewModel
+import com.example.ui.viewmodel.UpdateViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: MusicViewModel) {
+fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val playerState by viewModel.playerState.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     val playlistsWithArt by viewModel.playlistsWithArt.collectAsState()
     val customPlaylists by viewModel.customPlaylists.collectAsState()
-    val songFolders by viewModel.songFolders.collectAsState()
     val userPrefs by viewModel.userPreferences.collectAsState()
 
     val selectedTab by viewModel.selectedTab.collectAsState()
@@ -131,11 +145,13 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val detailView by viewModel.detailView.collectAsState()
     val isNowPlayingExpanded by viewModel.isNowPlayingExpanded.collectAsState()
     val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
+    val updateState by updateViewModel.state.collectAsState()
 
     val showEqualizer by viewModel.showEqualizerDialog.collectAsState()
     val showSleepTimer by viewModel.showSleepTimerDialog.collectAsState()
     val showSpeedSheet by viewModel.showSpeedSheet.collectAsState()
     val showLyrics by viewModel.showLyricsDialog.collectAsState()
+    val lyricsSong by viewModel.lyricsSong.collectAsState()
     val showNewPlaylist by viewModel.showNewPlaylistDialog.collectAsState()
     val showPlaylistPicker by viewModel.showPlaylistPicker.collectAsState()
     val showSongInfo by viewModel.showSongInfoDialog.collectAsState()
@@ -156,16 +172,19 @@ fun HomeScreen(viewModel: MusicViewModel) {
         viewModel.setSelectedTab(MusicTab.values()[pagerState.currentPage])
     }
 
-    LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab.ordinal) {
-            pagerState.animateScrollToPage(selectedTab.ordinal)
-        }
-    }
+    // The pager is the single source of truth; tab taps scroll it directly (see the tab row),
+    // so no second effect fights the running animation and lands on the wrong tab.
 
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collectLatest { msg ->
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    // One quiet check per launch. A newer build opens the update sheet; a failed check stays
+    // silent so starting the app never shows a network error.
+    LaunchedEffect(Unit) {
+        updateViewModel.checkOnLaunch()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -176,11 +195,73 @@ fun HomeScreen(viewModel: MusicViewModel) {
         }
     }
 
-    fun requestScan() {
+    // Android 11+ asks the system to confirm before an app deletes an audio file it does not own.
+    val deleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.onDeleteRequestResult(result.resultCode == android.app.Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.pendingDeleteRequest.collect { sender ->
+            if (sender != null) {
+                try {
+                    deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                } catch (e: Exception) {
+                    viewModel.onDeleteRequestResult(false)
+                }
+            }
+        }
+    }
+
+    val appContext = LocalContext.current
+    val askedOnce = rememberSaveable { mutableStateOf(false) }
+
+    fun audioPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.READ_MEDIA_AUDIO))
+            Manifest.permission.READ_MEDIA_AUDIO
         } else {
-            permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun requestScan() {
+        val permission = audioPermission()
+        val granted = ContextCompat.checkSelfPermission(appContext, permission) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.scanDevice()
+            return
+        }
+        // Asked before and still refused: the system will not show the dialog again, so send the
+        // user to the app settings page instead of doing nothing.
+        val activity = appContext as? android.app.Activity
+        if (askedOnce.value && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+        ) {
+            try {
+                appContext.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", appContext.packageName, null)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                // Nothing else we can do
+            }
+            return
+        }
+        askedOnce.value = true
+        permissionLauncher.launch(arrayOf(permission))
+    }
+
+    // Ask for the audio permission on first launch instead of showing five demo tracks.
+    LaunchedEffect(Unit) {
+        val permission = audioPermission()
+        if (ContextCompat.checkSelfPermission(appContext, permission) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askedOnce.value = true
+            permissionLauncher.launch(arrayOf(permission))
         }
     }
 
@@ -245,13 +326,20 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            // A greeting instead of the app name: the launcher and about info keep it.
                             Text(
-                                text = "JY Music",
+                                text = timeOfDayGreeting(),
                                 color = TextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 23.sp,
-                                letterSpacing = (-0.5).sp
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("home_greeting")
                             )
                         }
 
@@ -306,6 +394,33 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                     tint = BrandGreen,
                                     modifier = Modifier.size(24.dp)
                                 )
+                            }
+
+                            // Check for updates. The green dot is the only hint that one exists;
+                            // the sheet itself opens when the check comes back.
+                            IconButton(
+                                onClick = { updateViewModel.checkManually() },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("top_update_btn")
+                            ) {
+                                Box {
+                                    Icon(
+                                        imageVector = Icons.Default.SystemUpdate,
+                                        contentDescription = "Check for updates",
+                                        tint = if (updateState.hasUpdate) BrandGreen else TextPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    if (updateState.hasUpdate) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(BrandGreen)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -393,7 +508,16 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         onPlayAll = { viewModel.playAll(it) },
                         onSongClick = { song ->
                             if (isSelecting) viewModel.toggleSongSelection(song.id)
-                            else viewModel.playSong(song, (detailView as? DetailView.PlaylistView)?.songs)
+                            else viewModel.playSong(
+                                song,
+                                when (val view = detailView) {
+                                    is DetailView.PlaylistView -> view.songs
+                                    is DetailView.ArtistView -> view.songs
+                                    is DetailView.AlbumView -> view.songs
+                                    is DetailView.FolderView -> view.songs
+                                    else -> null
+                                }
+                            )
                         },
                         onSongLongClick = { song -> viewModel.startSelection(song.id) },
                         onSongMenuClick = { song -> viewModel.songForMenu.value = song },
@@ -474,13 +598,14 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                             fontSize = 14.sp
                                                         )
                                                         Text(
-                                                            text = "Tap Scan to load your device music files.",
+                                                            text = "No audio files found yet. Tap Rescan to scan this device.",
                                                             color = TextSecondary,
                                                             fontSize = 12.sp
                                                         )
                                                     }
                                                     Button(
                                                         onClick = { requestScan() },
+                                                        enabled = !isScanning,
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = BrandGreen,
                                                             contentColor = PitchBlack
@@ -488,7 +613,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                         shape = RoundedCornerShape(20.dp),
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                                     ) {
-                                                        Text("Scan", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                        Text(
+                                                            text = if (isScanning) "Scanning" else "Rescan",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 12.sp
+                                                        )
                                                     }
                                                 }
                                             }
@@ -501,16 +630,22 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = "All Songs",
-                                                fontSize = 19.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = TextPrimary
-                                            )
-                                            Text(
-                                                text = formatSongCount(allSongs.size),
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
+                                            Column {
+                                                Text(
+                                                    text = "All Songs",
+                                                    fontSize = 19.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = TextPrimary
+                                                )
+                                                Text(
+                                                    text = formatSongCount(allSongs.size),
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                            RescanLibraryButton(
+                                                isScanning = isScanning,
+                                                onClick = { requestScan() }
                                             )
                                         }
                                     }
@@ -653,35 +788,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                 }
                             }
 
-                            // 4: FOLDERS TAB (Lark Player Style - at the END)
-                            MusicTab.FOLDERS -> {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                                    contentPadding = PaddingValues(bottom = 120.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    item {
-                                        Text(
-                                            text = "Music Folders (${songFolders.size})",
-                                            fontSize = 19.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextPrimary,
-                                            modifier = Modifier.padding(vertical = 10.dp)
-                                        )
-                                    }
-
-                                    items(songFolders, key = { it.name }) { folder ->
-                                        FolderCard(
-                                            folder = folder,
-                                            onClick = {
-                                                viewModel.openDetail(
-                                                    DetailView.FolderView(folder.name, folder.songs)
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -700,6 +806,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         playerState = playerState,
                         onExpand = { viewModel.setNowPlayingExpanded(true) },
                         onTogglePlay = { viewModel.togglePlayPause() },
+                        onNext = { viewModel.playNext() },
                         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
                     )
                 }
@@ -725,7 +832,12 @@ fun HomeScreen(viewModel: MusicViewModel) {
             onOpenSpeed = { viewModel.showSpeedSheet.value = true },
             onOptionsClick = {
                 viewModel.songForMenu.value = playerState.currentSong
-            }
+            },
+            // Routes through openLyrics so lyricsSong is set: setting showLyricsDialog alone
+            // would open nothing, because the screen reads lyricsSong.
+            onOpenLyrics = { playerState.currentSong?.let { viewModel.openLyrics(it) } },
+            onOpenSleepTimer = { viewModel.showSleepTimerDialog.value = true },
+            onOpenEqualizer = { viewModel.showEqualizerDialog.value = true }
         )
 
         // Three Dots Options Bottom Sheet
@@ -749,6 +861,8 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 },
                 onViewInfo = { viewModel.showSongInfoDialog.value = true },
                 onEditTags = { viewModel.showEditTagsDialog.value = true },
+                onOpenAutoLyrics = { viewModel.openLyrics(it) },
+                onSleepTimer = { viewModel.showSleepTimerDialog.value = true },
                 onDeleteRequest = { viewModel.showDeleteConfirmDialog.value = true }
             )
         }
@@ -788,7 +902,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
             DeleteConfirmationDialog(
                 songTitle = songForMenu!!.title,
                 onDismiss = { viewModel.showDeleteConfirmDialog.value = false },
-                onConfirmDelete = { viewModel.deleteSong(songForMenu!!) }
+                onConfirmDelete = { viewModel.requestDeleteSong(songForMenu!!) }
             )
         }
 
@@ -810,14 +924,26 @@ fun HomeScreen(viewModel: MusicViewModel) {
             )
         }
 
-        // Lyrics Dialog
-        if (showLyrics && songForMenu != null) {
-            LyricsDialog(
-                songTitle = songForMenu!!.title,
-                initialLyrics = songForMenu!!.lyrics,
-                onDismiss = { viewModel.showLyricsDialog.value = false },
-                onSave = { lyrics -> viewModel.saveLyrics(songForMenu!!.id, lyrics) }
-            )
+        // Lyrics screen: LRCLIB lookup + optional Egyptian-Arabic translation.
+        // The manual editor is opened from inside this dialog, so LyricsDialog is not
+        // called from here any more.
+        if (showLyrics) {
+            lyricsSong?.let { lyricsTarget ->
+                AutoLyricsDialog(
+                    song = lyricsTarget,
+                    manualLyrics = lyricsTarget.lyrics,
+                    positionMs = if (playerState.currentSong?.id == lyricsTarget.id) {
+                        playerState.currentPositionMs
+                    } else {
+                        null
+                    },
+                    onDismiss = {
+                        viewModel.showLyricsDialog.value = false
+                        viewModel.lyricsSong.value = null
+                    },
+                    onSaveManualLyrics = { text -> viewModel.saveLyrics(lyricsTarget.id, text) }
+                )
+            }
         }
 
         // Create Playlist Dialog (Starts EMPTY, fixing playlist bug!)
@@ -851,5 +977,84 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 }
             )
         }
+
+        // In-app update: the APK is downloaded here, then handed to Android's own installer.
+        if (updateState.sheetVisible) {
+            UpdateSheet(
+                state = updateState,
+                onDownload = { updateViewModel.download() },
+                onCancelDownload = { updateViewModel.cancelDownload() },
+                onInstall = { updateViewModel.install() },
+                onOpenPermission = { updateViewModel.openInstallPermission() },
+                onRetry = { updateViewModel.retry() },
+                onDismiss = { updateViewModel.closeSheet() }
+            )
+        }
     }
+}
+
+/**
+ * The explicit rescan action: walks the device, adds every audio file it finds and refreshes the
+ * library. Sits in the All Songs header so it is visible without opening a menu.
+ */
+@Composable
+private fun RescanLibraryButton(
+    isScanning: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceDark2)
+            .clickable(enabled = !isScanning, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("rescan_library_btn")
+    ) {
+        if (isScanning) {
+            CircularProgressIndicator(
+                color = BrandGreen,
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.Sync,
+                contentDescription = null,
+                tint = BrandGreen,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = if (isScanning) "Scanning" else "Rescan",
+            color = BrandGreen,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+    }
+}
+
+/**
+ * Short time-of-day greeting for the library header. Recomputed every quarter of an hour, so the
+ * header still says good morning when the phone is picked up at noon.
+ */
+@Composable
+private fun timeOfDayGreeting(): String {
+    val greeting by produceState(initialValue = greetingForHour(currentHour())) {
+        while (true) {
+            delay(15 * 60 * 1000L)
+            value = greetingForHour(currentHour())
+        }
+    }
+    return greeting
+}
+
+private fun currentHour(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+private fun greetingForHour(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    // Late night keeps "good evening": "good night" reads as a goodbye.
+    else -> "Good evening"
 }

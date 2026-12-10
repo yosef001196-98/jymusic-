@@ -3,7 +3,19 @@ name: Build Android APK
 on:
   push:
     branches: [ "main", "master" ]
+    tags: [ "v*" ]
   workflow_dispatch:
+    inputs:
+      publish_tag:
+        description: 'Publish a release under this tag (leave empty to only build)'
+        required: false
+      prerelease:
+        description: 'Mark that release as a prerelease'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -28,13 +40,15 @@ jobs:
       run: |
         touch .env
         echo "sdk.dir=$ANDROID_HOME" > local.properties
-        if [ ! -f debug.keystore ]; then
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          else
-            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+        # Every build has to carry the same signing certificate, or Android refuses to install it
+        # over the copy already on the phone ("App not installed"). The key is committed as
+        # debug.keystore.base64; there is deliberately no generated fallback, so a missing key
+        # fails the build instead of quietly producing an APK that can never update anything.
+        if [ ! -f debug.keystore.base64 ]; then
+          echo "debug.keystore.base64 is missing: builds would be signed with a new key every run."
+          exit 1
         fi
+        base64 -d debug.keystore.base64 > debug.keystore
 
     - name: Build Debug APK
       run: |
@@ -51,3 +65,25 @@ jobs:
         name: JY-Music-Debug-APK
         path: app/build/outputs/apk/debug/*.apk
         if-no-files-found: error
+
+    - name: Publish the APK on its release
+      if: startsWith(github.ref, 'refs/tags/') || inputs.publish_tag != ''
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -euo pipefail
+        TAG="${{ inputs.publish_tag }}"
+        if [ -z "$TAG" ]; then TAG="${GITHUB_REF_NAME}"; fi
+        VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+        ASSET="JY-Music-${VERSION}.apk"
+        cp app/build/outputs/apk/debug/app-debug.apk "$ASSET"
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          gh release upload "$TAG" "$ASSET" --clobber
+        else
+          gh release create "$TAG" "$ASSET" \
+            --title "JY Music ${VERSION}" \
+            --notes "Built from ${GITHUB_SHA}." \
+            ${{ inputs.prerelease && '--prerelease' || '' }}
+        fi
+        gh release view "$TAG" --json tagName,isPrerelease,assets \
+          --jq '"release \(.tagName) prerelease=\(.isPrerelease)", (.assets[] | "asset \(.name) \(.size) bytes")'

@@ -59,3 +59,10 @@ data class ExcludedFolderEntity(
     @PrimaryKey val folderPath: String,
     val folderName: String
 )
+
+/** One playlist/song link, used to build every playlist in a single query. */
+data class PlaylistSongRow(
+    val playlistId: Long,
+    val songId: String,
+    val addedAt: Long
+)

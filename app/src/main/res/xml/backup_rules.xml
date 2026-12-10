@@ -6,6 +6,8 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <!-- The Groq API key lives in this file; keep it off cloud backups. -->
+    <exclude domain="sharedpref" path="jy_auto_lyrics_prefs.xml" />
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

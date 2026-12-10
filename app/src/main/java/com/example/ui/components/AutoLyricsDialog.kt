@@ -1,0 +1,561 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.lyrics.LrcParser
+import com.example.data.lyrics.LyricLine
+import com.example.data.lyrics.LyricsStatus
+import com.example.data.model.Song
+import com.example.ui.theme.BrandGreen
+import com.example.ui.theme.BrandGreenContainer
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.PitchBlack
+import com.example.ui.theme.SurfaceBorder
+import com.example.ui.theme.SurfaceDark2
+import com.example.ui.theme.SurfaceDark3
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TextTertiary
+import com.example.ui.viewmodel.AutoLyricsUiState
+import com.example.ui.viewmodel.AutoLyricsViewModel
+
+/**
+ * Automatic lyrics for one song: found lyrics (timed when the source has them),
+ * an honest "nothing found" state, and an optional Egyptian-Arabic translation.
+ *
+ * Self-contained on purpose: it is its own screen and only needs the song plus a way
+ * to save lyrics the user types, so it does not depend on the player UI layout.
+ *
+ * @param positionMs current playback position when this song is the one playing;
+ *   null when it is not, in which case nothing is highlighted.
+ * @param onSaveManualLyrics stores text the user typed in the existing manual editor.
+ */
+@Composable
+fun AutoLyricsDialog(
+    song: Song,
+    manualLyrics: String?,
+    positionMs: Long?,
+    onDismiss: () -> Unit,
+    onSaveManualLyrics: (String) -> Unit
+) {
+    val viewModel: AutoLyricsViewModel = viewModel(
+        key = "auto-lyrics-${song.id}",
+        factory = AutoLyricsViewModel.factory(song, manualLyrics)
+    )
+    val state by viewModel.state.collectAsState()
+    var showEditor by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = SurfaceDark2,
+            border = BorderStroke(1.dp, SurfaceBorder),
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.88f)
+                .testTag("auto_lyrics_dialog")
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Header(song = song, onDismiss = onDismiss)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when {
+                        state.hasManual -> ManualBody(
+                            text = state.manualLyrics.orEmpty(),
+                            translation = state.translation,
+                            showTranslation = state.showTranslation
+                        )
+                        state.loading -> LoadingBody()
+                        else -> AutoBody(
+                            state = state,
+                            positionMs = positionMs,
+                            onSearch = viewModel::searchAgain,
+                            onTitle = viewModel::updateSearchTitle,
+                            onArtist = viewModel::updateSearchArtist
+                        )
+                    }
+                }
+
+                state.message?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        color = ErrorRed,
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                state.translationMessage?.let { message ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = message,
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Actions(
+                    state = state,
+                    onTranslate = viewModel::toggleTranslation,
+                    onEdit = { showEditor = true },
+                    onWrongSong = viewModel::showSearchFields,
+                    onRetry = { viewModel.refresh(force = true) }
+                )
+            }
+        }
+    }
+
+    if (showEditor) {
+        // The app's existing manual editor, unchanged: what the user types there is
+        // stored as their own lyrics and is never replaced by an automatic lookup.
+        LyricsDialog(
+            songTitle = song.title,
+            initialLyrics = state.manualLyrics ?: state.auto?.plainLyrics,
+            onDismiss = { showEditor = false },
+            onSave = { text ->
+                onSaveManualLyrics(text)
+                viewModel.onManualLyricsSaved(text)
+            }
+        )
+    }
+}
+
+@Composable
+private fun Header(song: Song, onDismiss: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "كلمات الأغنية",
+                color = TextPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${song.title} • ${song.artist}",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Default.Close, contentDescription = "اقفل", tint = TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun LoadingBody() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator(color = BrandGreen, modifier = Modifier.size(28.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        Text("بندوّر على الكلمات…", color = TextSecondary, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ManualBody(
+    text: String,
+    translation: List<String>?,
+    showTranslation: Boolean
+) {
+    val lines = remember(text) {
+        LrcParser.parsePlain(text).map { LyricLine(LyricLine.UNTIMED, it.text) }
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "دي الكلمات اللي كتبتها بإيدك — مش هتتغير لوحدها",
+            color = BrandGreen,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        LyricsList(
+            lines = lines,
+            translation = translation,
+            showTranslation = showTranslation,
+            activeIndex = -1,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun AutoBody(
+    state: AutoLyricsUiState,
+    positionMs: Long?,
+    onSearch: () -> Unit,
+    onTitle: (String) -> Unit,
+    onArtist: (String) -> Unit
+) {
+    val auto = state.auto
+
+    if (auto == null) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("لسه مجبتناش كلمات", color = TextSecondary, fontSize = 13.sp)
+        }
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        when (auto.status) {
+            LyricsStatus.FOUND -> {
+                val lines = remember(auto) {
+                    if (auto.lines.isNotEmpty()) auto.lines
+                    else LrcParser.parsePlain(auto.plainLyrics)
+                }
+                val activeIndex = remember(positionMs, lines) {
+                    if (positionMs != null && auto.isTimed) LrcParser.activeIndex(lines, positionMs) else -1
+                }
+                SourceRow(
+                    source = auto.source,
+                    trackName = auto.trackName,
+                    artistName = auto.artistName,
+                    durationDiffSec = auto.durationDiffSec,
+                    fromCache = auto.fromCache
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LyricsList(
+                    lines = lines,
+                    translation = state.translation,
+                    showTranslation = state.showTranslation,
+                    activeIndex = activeIndex,
+                    modifier = Modifier.weight(1f)
+                )
+                if (state.showSearch) {
+                    // "Wrong song?" was tapped: keep the lyrics on screen and offer the
+                    // manual search underneath.
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SearchFields(state, onSearch, onTitle, onArtist)
+                }
+            }
+
+            LyricsStatus.INSTRUMENTAL -> CenteredNote(
+                title = "الأغنية دي من غير كلام",
+                body = "المصدر بيقول إنها موسيقى. مفيش كلمات تتحط."
+            )
+
+            LyricsStatus.NOT_FOUND -> Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                CenteredNote(
+                    title = "ملقيتش كلمات للأغنية دي",
+                    body = "دورت على «${auto.trackName.ifBlank { "؟" }}» ومفيش نتيجة مطابقة. " +
+                        "أحسن من إني أوريك كلمات غلط: جرّب تعدّل الاسم أو اسم المطرب تحت، " +
+                        "أو اكتب الكلمات بإيدك."
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                SearchFields(state, onSearch, onTitle, onArtist)
+            }
+
+            LyricsStatus.ERROR -> Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                CenteredNote(
+                    title = "معرفتش أجيب الكلمات",
+                    body = auto.message ?: "حصلت مشكلة في النت. جرّب تاني."
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = onSearch) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = BrandGreen)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("جرّب تاني", color = BrandGreen)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchFields(
+    state: AutoLyricsUiState,
+    onSearch: () -> Unit,
+    onTitle: (String) -> Unit,
+    onArtist: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = state.searchTitle,
+            onValueChange = onTitle,
+            singleLine = true,
+            label = { Text("اسم الأغنية", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = fieldColors()
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = state.searchArtist,
+            onValueChange = onArtist,
+            singleLine = true,
+            label = { Text("اسم المطرب", fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = fieldColors()
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Button(
+            onClick = onSearch,
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = PitchBlack),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("دوّر تاني", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(
+    source: String,
+    trackName: String,
+    artistName: String,
+    durationDiffSec: Int,
+    fromCache: Boolean
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "من $source — $trackName · $artistName" + if (fromCache) " (محفوظة)" else "",
+            color = TextTertiary,
+            fontSize = 11.sp,
+            maxLines = 1
+        )
+        if (durationDiffSec > 2) {
+            Text(
+                text = "المدة مختلفة $durationDiffSec ثانية عن الأغنية عندك، اتأكد إنها نفس الأغنية",
+                color = Color(0xFFFFB74D),
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsList(
+    lines: List<LyricLine>,
+    translation: List<String>?,
+    showTranslation: Boolean,
+    activeIndex: Int,
+    modifier: Modifier = Modifier.fillMaxSize()
+) {
+    if (lines.isEmpty()) {
+        CenteredNote("مفيش كلام أعرضه", "المصدر رجّع نتيجة فاضية.")
+        return
+    }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex >= 0) listState.animateScrollToItem(activeIndex)
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.testTag("auto_lyrics_list")
+    ) {
+        itemsIndexed(lines) { index, line ->
+            val isActive = index == activeIndex
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 5.dp)
+            ) {
+                Text(
+                    text = line.text,
+                    color = when {
+                        isActive -> BrandGreen
+                        activeIndex >= 0 -> TextSecondary
+                        else -> TextPrimary
+                    },
+                    fontSize = if (isActive) 17.sp else 15.sp,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                )
+                if (showTranslation) {
+                    val translated = translation?.getOrNull(index)
+                    if (!translated.isNullOrBlank()) {
+                        Text(
+                            text = translated,
+                            color = if (isActive) TextPrimary else TextSecondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 1.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun CenteredNote(title: String, body: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = body,
+            color = TextSecondary,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun Actions(
+    state: AutoLyricsUiState,
+    onTranslate: () -> Unit,
+    onEdit: () -> Unit,
+    onWrongSong: () -> Unit,
+    onRetry: () -> Unit
+) {
+    val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (hasText) {
+            Button(
+                onClick = onTranslate,
+                enabled = !state.translating,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BrandGreen,
+                    contentColor = PitchBlack,
+                    disabledContainerColor = BrandGreenContainer,
+                    disabledContentColor = TextSecondary
+                ),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (state.translating) {
+                    CircularProgressIndicator(
+                        color = PitchBlack,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("بيترجم…", fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (state.showTranslation) "اقفل الترجمة" else "ترجم للعامية المصرية",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("عدّل بإيدك", color = TextSecondary, fontSize = 12.sp)
+            }
+            TextButton(onClick = onRetry) {
+                Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("حدّث", color = TextSecondary, fontSize = 12.sp)
+            }
+            TextButton(onClick = onWrongSong) {
+                Text("مش دي الأغنية؟", color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedBorderColor = BrandGreen,
+    unfocusedBorderColor = SurfaceBorder,
+    focusedContainerColor = SurfaceDark3,
+    unfocusedContainerColor = SurfaceDark3,
+    focusedLabelColor = TextSecondary,
+    unfocusedLabelColor = TextTertiary
+)

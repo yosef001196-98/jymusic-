@@ -21,9 +21,11 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Queue
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -81,6 +83,8 @@ fun SongOptionsBottomSheet(
     onGoToArtist: () -> Unit,
     onViewInfo: () -> Unit,
     onEditTags: () -> Unit = {},
+    onOpenAutoLyrics: (Song) -> Unit = {},
+    onSleepTimer: () -> Unit = {},
     onDeleteRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -223,6 +227,26 @@ fun SongOptionsBottomSheet(
                 onClick = {
                     onDismiss()
                     onEditTags()
+                }
+            )
+
+            SheetActionItem(
+                icon = Icons.Default.Notes,
+                title = "Lyrics",
+                onClick = {
+                    // Opens the auto-lyrics screen for this song. The manual editor lives
+                    // inside that screen, so there is one lyrics entry, not two.
+                    onOpenAutoLyrics(song)
+                    onDismiss()
+                }
+            )
+
+            SheetActionItem(
+                icon = Icons.Default.Timer,
+                title = "Sleep Timer",
+                onClick = {
+                    onSleepTimer()
+                    onDismiss()
                 }
             )
 

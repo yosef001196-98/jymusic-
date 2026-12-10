@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.UserPreferences
@@ -23,6 +25,13 @@ class UserPreferencesDataStore(private val context: Context) {
     private val KEY_PAUSE_DISCONNECT = booleanPreferencesKey("pause_on_disconnect")
     private val KEY_PROFILE_NAME = stringPreferencesKey("profile_name")
     private val KEY_AVATAR_PATH = stringPreferencesKey("profile_avatar_path")
+    private val KEY_EQ_BASS = intPreferencesKey("eq_bass")
+    private val KEY_EQ_MID = intPreferencesKey("eq_mid")
+    private val KEY_EQ_TREBLE = intPreferencesKey("eq_treble")
+    private val KEY_SPEED = floatPreferencesKey("playback_speed")
+    private val KEY_PRESERVE_PITCH = booleanPreferencesKey("preserve_pitch")
+    private val KEY_SHUFFLE = booleanPreferencesKey("shuffle")
+    private val KEY_REPEAT = stringPreferencesKey("repeat_mode")
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         UserPreferences(
@@ -30,7 +39,14 @@ class UserPreferencesDataStore(private val context: Context) {
             ignoreShortTracks = prefs[KEY_IGNORE_SHORT] ?: true,
             pauseOnDisconnect = prefs[KEY_PAUSE_DISCONNECT] ?: true,
             profileName = prefs[KEY_PROFILE_NAME] ?: "JY Listener",
-            profileAvatarUri = prefs[KEY_AVATAR_PATH]
+            profileAvatarUri = prefs[KEY_AVATAR_PATH],
+            equalizerBass = prefs[KEY_EQ_BASS] ?: 0,
+            equalizerMid = prefs[KEY_EQ_MID] ?: 0,
+            equalizerTreble = prefs[KEY_EQ_TREBLE] ?: 0,
+            playbackSpeed = prefs[KEY_SPEED] ?: 1.0f,
+            preservePitch = prefs[KEY_PRESERVE_PITCH] ?: true,
+            shuffle = prefs[KEY_SHUFFLE] ?: false,
+            repeatMode = prefs[KEY_REPEAT] ?: "OFF"
         )
     }
 
@@ -44,6 +60,29 @@ class UserPreferencesDataStore(private val context: Context) {
 
     suspend fun setPauseOnDisconnect(pause: Boolean) {
         context.dataStore.edit { it[KEY_PAUSE_DISCONNECT] = pause }
+    }
+
+    suspend fun setEqualizer(bass: Int, mid: Int, treble: Int) {
+        context.dataStore.edit {
+            it[KEY_EQ_BASS] = bass
+            it[KEY_EQ_MID] = mid
+            it[KEY_EQ_TREBLE] = treble
+        }
+    }
+
+    suspend fun setPlaybackSpeed(speed: Float, preservePitch: Boolean) {
+        context.dataStore.edit {
+            it[KEY_SPEED] = speed
+            it[KEY_PRESERVE_PITCH] = preservePitch
+        }
+    }
+
+    suspend fun setShuffle(shuffle: Boolean) {
+        context.dataStore.edit { it[KEY_SHUFFLE] = shuffle }
+    }
+
+    suspend fun setRepeatMode(mode: String) {
+        context.dataStore.edit { it[KEY_REPEAT] = mode }
     }
 
     suspend fun setProfileName(name: String) {

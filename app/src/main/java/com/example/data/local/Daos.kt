@@ -15,8 +15,20 @@ interface SongMetaDao {
     @Query("SELECT * FROM songs_meta WHERE songId = :id LIMIT 1")
     suspend fun getSongById(id: String): SongMetaEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSongs(songs: List<SongMetaEntity>)
+    // Never overwrites existing rows: keeps likes, lyrics, play counts and edited tags alive across rescans.
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongsIfNew(songs: List<SongMetaEntity>)
+
+    // Refreshes only the fields that come from the file system, so user data is untouched.
+    @Query("UPDATE songs_meta SET uriString = :uriString, albumArtUri = :albumArtUri, durationMs = :durationMs, folderName = :folderName, folderPath = :folderPath WHERE songId = :id")
+    suspend fun updateScannedFields(
+        id: String,
+        uriString: String,
+        albumArtUri: String?,
+        durationMs: Long,
+        folderName: String,
+        folderPath: String
+    )
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSong(song: SongMetaEntity)
@@ -60,6 +72,10 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_song_cross_ref WHERE playlistId = :playlistId")
     suspend fun clearPlaylistItems(playlistId: Long)
 
+    // Removes a deleted song from every playlist instead of leaving dead entries behind.
+    @Query("DELETE FROM playlist_song_cross_ref WHERE songId = :songId")
+    suspend fun removeSongFromAllPlaylists(songId: String)
+
     // Solves empty playlist bug: fetches all songs belonging to a playlist in insertion order
     @Transaction
     @Query("""
@@ -72,6 +88,10 @@ interface PlaylistDao {
 
     @Query("SELECT songId FROM playlist_song_cross_ref WHERE playlistId = :playlistId ORDER BY addedAt ASC")
     fun getSongIdsForPlaylist(playlistId: Long): Flow<List<String>>
+
+    // One query for every playlist instead of one query per playlist.
+    @Query("SELECT playlistId, songId, addedAt FROM playlist_song_cross_ref ORDER BY addedAt ASC")
+    fun getAllPlaylistRefs(): Flow<List<PlaylistSongRow>>
 
     // Excluded Folders for Smart Folders Scanner
     @Query("SELECT * FROM excluded_folders")
