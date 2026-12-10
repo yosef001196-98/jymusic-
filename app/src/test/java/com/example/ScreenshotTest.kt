@@ -165,7 +165,9 @@ class ScreenshotTest {
                     ),
                     positionMs = null,
                     onDismiss = {}, onTranslate = {}, onEdit = {},
-                    onWrongSong = {}, onRetry = {}, onSeek = null
+                    onWrongSong = {}, onRetry = {},
+                    onSearchAgain = {}, onSearchTitle = {}, onSearchArtist = {},
+                    onSeek = null
                 )
             }
         }
