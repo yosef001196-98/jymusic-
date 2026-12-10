@@ -44,8 +44,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.SongFolder
 import com.example.data.model.formatSongCount
-import com.example.ui.theme.AccentOrange
-import com.example.ui.theme.AccentPurple
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.SurfaceBorder
 import com.example.ui.theme.SurfaceDark2
@@ -209,59 +207,6 @@ fun NewPlaylistCard(
                 text = "Create empty playlist",
                 color = TextSecondary,
                 fontSize = 12.sp
-            )
-        }
-    }
-}
-
-@Composable
-fun FolderCard(
-    folder: SongFolder,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(SurfaceDark2)
-            .border(1.dp, SurfaceBorder, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp)
-            .testTag("folder_card_${folder.name}")
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(SurfaceDark3),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Folder,
-                contentDescription = null,
-                tint = BrandGreen,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = folder.name,
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = folder.countFormatted,
-                color = TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1
             )
         }
     }
