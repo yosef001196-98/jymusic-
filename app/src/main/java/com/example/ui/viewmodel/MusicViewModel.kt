@@ -81,6 +81,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     // Dialog & Sheet States
     val showEqualizerDialog = MutableStateFlow(false)
     val showSleepTimerDialog = MutableStateFlow(false)
+    val showQueueSheet = MutableStateFlow(false)
     val showSpeedSheet = MutableStateFlow(false)
     val showLyricsDialog = MutableStateFlow(false)
     val showNewPlaylistDialog = MutableStateFlow(false)
@@ -249,6 +250,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun removeFromQueue(index: Int) = playerManager.removeFromQueue(index)
+    fun moveInQueue(from: Int, to: Int) = playerManager.moveInQueue(from, to)
+
     fun addToQueue(song: Song) {
         playerManager.addToQueue(song)
         viewModelScope.launch {
@@ -350,6 +354,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteSong(song: Song) {
         viewModelScope.launch {
             repository.deleteSong(song)
+            playerManager.removeSongFromQueue(song.id)
             _toastMessage.emit("Deleted \"${song.title}\"")
             showDeleteConfirmDialog.value = false
             songForMenu.value = null
