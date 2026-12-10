@@ -118,6 +118,9 @@ fun AutoLyricsDialog(
             onEdit = { showEditor = true },
             onWrongSong = viewModel::showSearchFields,
             onRetry = { viewModel.refresh(force = true) },
+            onSearchAgain = viewModel::searchAgain,
+            onSearchTitle = viewModel::updateSearchTitle,
+            onSearchArtist = viewModel::updateSearchArtist,
             onSeek = onSeek
         )
     }
@@ -151,6 +154,9 @@ internal fun LyricsScreen(
     onEdit: () -> Unit,
     onWrongSong: () -> Unit,
     onRetry: () -> Unit,
+    onSearchAgain: () -> Unit,
+    onSearchTitle: (String) -> Unit,
+    onSearchArtist: (String) -> Unit,
     onSeek: ((Long) -> Unit)?
 ) {
     Surface(
@@ -218,9 +224,9 @@ internal fun LyricsScreen(
                         state = state,
                         positionMs = positionMs,
                         onSeek = onSeek,
-                        onSearch = viewModel::searchAgain,
-                        onTitle = viewModel::updateSearchTitle,
-                        onArtist = viewModel::updateSearchArtist
+                        onSearch = onSearchAgain,
+                        onTitle = onSearchTitle,
+                        onArtist = onSearchArtist
                     )
                 }
             }
