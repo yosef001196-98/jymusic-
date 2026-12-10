@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -244,7 +247,9 @@ private fun NowPlayingContent(
                 .padding(horizontal = JYSpace.xxl)
         ) {
             TopBar(
-                album = song.album,
+                // "Unknown Album" is noise; the folder the file lives in says more.
+                album = song.album.takeIf { it.isNotBlank() && !it.equals("Unknown Album", true) }
+                    ?: song.folderName,
                 sleepMinutes = playerState.sleepTimerMinutesRemaining,
                 onClose = onClose,
                 onOptionsClick = onOptionsClick
@@ -588,15 +593,27 @@ private fun SeekBar(
                         .background(Color.White)
                 )
             },
+            // Drawn by hand: Material's default track puts a dot at the end of the bar, which
+            // reads like a stray pixel on a black screen.
             track = { sliderState ->
-                SliderDefaults.Track(
-                    sliderState = sliderState,
-                    modifier = Modifier.height(JYSize.progressHeight),
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = JYColor.Accent,
-                        inactiveTrackColor = JYColor.TrackInactive
+                val fraction = sliderState.value.coerceIn(0f, 1f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(JYSize.progressHeight)
+                ) {
+                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(
+                        color = JYColor.TrackInactive,
+                        size = size,
+                        cornerRadius = radius
                     )
-                )
+                    drawRoundRect(
+                        color = JYColor.Accent,
+                        size = Size(size.width * fraction, size.height),
+                        cornerRadius = radius
+                    )
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
