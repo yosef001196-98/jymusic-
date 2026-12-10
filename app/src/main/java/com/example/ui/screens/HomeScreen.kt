@@ -985,6 +985,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                 onDownload = { updateViewModel.download() },
                 onCancelDownload = { updateViewModel.cancelDownload() },
                 onInstall = { updateViewModel.install() },
+                onOpenPermission = { updateViewModel.openInstallPermission() },
                 onRetry = { updateViewModel.retry() },
                 onDismiss = { updateViewModel.closeSheet() }
             )
