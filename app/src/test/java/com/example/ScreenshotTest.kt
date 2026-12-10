@@ -45,15 +45,24 @@ class ScreenshotTest {
         Song("6", "Shape of You", "Ed Sheeran", durationMs = 233000, uriString = "", folderName = "Music")
     )
 
-    private fun save(name: String) {
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
-        val dir = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
+
+    private fun shoot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        try {
+            // Infinite animations would keep Compose "busy" forever, so drive the clock by hand.
+            rule.mainClock.autoAdvance = false
+            rule.setContent(content)
+            rule.mainClock.advanceTimeBy(1000)
+            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            File(dir(), "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } catch (e: Throwable) {
+            File(dir(), "${name}_error.txt").writeText(e.stackTraceToString())
+        }
     }
 
     @Test
     fun songsList() {
-        rule.setContent {
+        shoot("songs_list") {
             Column(Modifier.fillMaxSize().background(PitchBlack).padding(horizontal = 8.dp, vertical = 16.dp)) {
                 songs.forEachIndexed { i, s ->
                     SongItemRow(
@@ -64,12 +73,11 @@ class ScreenshotTest {
                 }
             }
         }
-        save("songs_list")
     }
 
     @Test
     fun selectionMode() {
-        rule.setContent {
+        shoot("selection_mode") {
             Box(Modifier.fillMaxSize().background(PitchBlack)) {
                 Column(Modifier.padding(top = 120.dp, start = 8.dp, end = 8.dp)) {
                     songs.forEachIndexed { i, s ->
@@ -91,29 +99,21 @@ class ScreenshotTest {
                 )
             }
         }
-        save("selection_mode")
     }
 
     @Test
     fun lyricsScreen() {
-        // Best effort: the lyrics screen is a dialog window and loads its state in a view model.
-        try {
-            rule.setContent {
-                Box(Modifier.fillMaxSize().background(PitchBlack)) {
-                    AutoLyricsDialog(
-                        song = songs[4],
-                        manualLyrics = "Yeah, I've been tryna call\nI've been on my own for long enough\nMaybe you can show me how to love",
-                        positionMs = null,
-                        onDismiss = {},
-                        onSaveManualLyrics = {}
-                    )
-                }
+        // Best effort: the lyrics screen is a dialog window with its own view model.
+        shoot("lyrics_screen") {
+            Box(Modifier.fillMaxSize().background(PitchBlack)) {
+                AutoLyricsDialog(
+                    song = songs[4],
+                    manualLyrics = "Yeah, I've been tryna call\nI've been on my own for long enough\nMaybe you can show me how to love",
+                    positionMs = null,
+                    onDismiss = {},
+                    onSaveManualLyrics = {}
+                )
             }
-            rule.waitForIdle()
-            save("lyrics_screen")
-        } catch (e: Throwable) {
-            val dir = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
-            File(dir, "lyrics_screen_error.txt").writeText(e.stackTraceToString())
         }
     }
 }
