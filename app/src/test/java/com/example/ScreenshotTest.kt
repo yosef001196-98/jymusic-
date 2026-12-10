@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -226,22 +227,22 @@ class ScreenshotTest {
     @Composable
     private fun MiniPlayerSample(translucent: Boolean) {
         val palette = LocalJyPalette.current
-        // A colour wash stands in for the artwork behind the bar. On plain black a translucent bar
-        // looks identical to a solid one, which would make this comparison useless.
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                palette.accent.copy(alpha = 0.60f),
-                                palette.surfaceHigh,
-                                palette.background
-                            )
+        // The wash is bright where the bar sits, so a translucent bar actually shows it through.
+        // On plain black a frosted bar looks identical to a solid one.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            palette.background,
+                            palette.surfaceHigh,
+                            palette.accent.copy(alpha = 0.85f)
                         )
                     )
-            )
+                )
+        ) {
+            Spacer(Modifier.weight(1f))
             MiniPlayer(
                 playerState = PlayerState(
                     currentSong = songs[4],
@@ -253,7 +254,7 @@ class ScreenshotTest {
                 ),
                 onExpand = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
                 translucent = translucent,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             )
         }
     }
