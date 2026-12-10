@@ -61,6 +61,10 @@ interface SongMetaDao {
     @Query("UPDATE songs_meta SET title = :title, artist = :artist WHERE songId = :id")
     suspend fun updateMetadata(id: String, title: String, artist: String)
 
+    // Only the picked cover is touched, so the scanned album art is still there if the user resets.
+    @Query("UPDATE songs_meta SET artOverride = :path WHERE songId = :id")
+    suspend fun updateArtOverride(id: String, path: String?)
+
     @Query("DELETE FROM songs_meta WHERE songId = :id")
     suspend fun deleteSong(id: String)
 }
