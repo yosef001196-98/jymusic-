@@ -88,7 +88,7 @@ class MusicRepository(
         val baseList = when {
             scannedList.isNotEmpty() -> scannedList
             dbMetaList.isNotEmpty() -> dbMetaList.map { it.toSong() }
-            else -> scanner.getCuratedShowcaseSongs()
+            else -> emptyList()
         }
 
         // A track saved in several folders is one track: if any copy is liked, all are.
