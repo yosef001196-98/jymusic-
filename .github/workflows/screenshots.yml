@@ -1,0 +1,35 @@
+name: UI screenshots
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: 'temurin'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '9.3.1'
+    - name: Prepare build environment
+      run: |
+        touch .env
+        echo "sdk.dir=$ANDROID_HOME" > local.properties
+        base64 -d debug.keystore.base64 > debug.keystore
+    - name: Render screens
+      run: gradle testDebugUnitTest --tests 'com.example.ScreenshotTest' --stacktrace
+    - name: Upload screenshots
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: UI-Screenshots
+        path: |
+          app/build/screenshots/
+          app/build/reports/tests/testDebugUnitTest/
+        if-no-files-found: warn
