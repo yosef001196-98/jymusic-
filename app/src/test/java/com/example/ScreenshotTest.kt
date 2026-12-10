@@ -2,6 +2,9 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -73,12 +76,20 @@ class ScreenshotTest {
 
     private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
 
-    private fun shoot(name: String, content: @Composable () -> Unit) {
+    private fun shoot(name: String, settleMs: Long = 0, content: @Composable () -> Unit) {
         try {
             // Infinite animations would keep Compose busy forever, so drive the clock by hand.
             rule.mainClock.autoAdvance = false
             rule.setContent(content)
             rule.mainClock.advanceTimeBy(1200)
+            if (settleMs > 0) {
+                // A picture is loaded off the main thread; give it real time, then let the main
+                // looper run so the row recomposes with it before the frame is drawn.
+                Thread.sleep(settleMs)
+                rule.waitForIdle()
+                rule.mainClock.advanceTimeBy(400)
+                rule.waitForIdle()
+            }
             val view: View = rule.activity.window.decorView
             if (view.width == 0 || view.height == 0) {
                 view.measure(
@@ -361,6 +372,80 @@ class ScreenshotTest {
                     onNext = {},
                     modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
                 )
+            }
+        }
+    }
+
+    /**
+     * A song with a picture of its own: the row and the bar both show it, next to rows that still
+     * fall back to the placeholder. The picture is a real file on disk, so this is the same path
+     * the app takes after the user picks and crops one.
+     */
+    @Test
+    fun realAppCover() {
+        val context = rule.activity
+        val coverFile = File(context.cacheDir, "test_cover.png")
+        val cover = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(cover)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, 240f, 240f,
+            intArrayOf(0xFFF6B26B.toInt(), 0xFFE0577E.toInt(), 0xFF2B1B4A.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, 240f, 240f, paint)
+        paint.shader = null
+        paint.color = 0xFFFFE7A3.toInt()
+        canvas.drawCircle(150f, 80f, 44f, paint)
+        paint.color = 0xFF1B1030.toInt()
+        canvas.drawRect(0f, 176f, 240f, 240f, paint)
+        coverFile.outputStream().use { cover.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val coverUri = "file://" + coverFile.absolutePath
+        val withCover = songs[4].copy(albumArtUri = coverUri, artOverride = coverUri)
+
+        shoot("real_app_cover", settleMs = 1500) {
+            MyApplicationTheme {
+                Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                        Text(
+                            "Songs",
+                            color = JYColor.TextPrimary,
+                            fontSize = 26.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp)
+                        )
+                        SongItemRow(
+                            song = songs[0], isPlaying = false, isCurrent = false,
+                            isSelecting = false, isSelected = false,
+                            onClick = {}, onLongClick = {}, onMenuClick = {}
+                        )
+                        SongItemRow(
+                            song = withCover, isPlaying = true, isCurrent = true,
+                            isSelecting = false, isSelected = false,
+                            onClick = {}, onLongClick = {}, onMenuClick = {}
+                        )
+                        songs.drop(1).take(5).forEach { s ->
+                            SongItemRow(
+                                song = s, isPlaying = false, isCurrent = false,
+                                isSelecting = false, isSelected = false,
+                                onClick = {}, onLongClick = {}, onMenuClick = {}
+                            )
+                        }
+                    }
+                    MiniPlayer(
+                        playerState = PlayerState(
+                            currentSong = withCover,
+                            isPlaying = true,
+                            currentPositionMs = 67000,
+                            durationMs = 200000,
+                            queue = songs,
+                            queueIndex = 4
+                        ),
+                        onExpand = {},
+                        onTogglePlay = {},
+                        onNext = {},
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
+                    )
+                }
             }
         }
     }
