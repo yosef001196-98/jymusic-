@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -72,10 +73,12 @@ class MusicRepository(
         _hiddenIds
     ) { scannedList, dbMetaList, hidden ->
         val metaMap = dbMetaList.associateBy { it.songId }
-        val baseList = if (scannedList.isNotEmpty()) {
-            scannedList
-        } else {
-            scanner.getCuratedShowcaseSongs()
+        // Paint the library we already know about while the device scan is still running, so a
+        // cold start shows real songs instead of an empty screen (or the demo showcase).
+        val baseList = when {
+            scannedList.isNotEmpty() -> scannedList
+            dbMetaList.isNotEmpty() -> dbMetaList.map { it.toSong() }
+            else -> scanner.getCuratedShowcaseSongs()
         }
 
         // A track saved in several folders is one track: if any copy is liked, all are.
@@ -104,7 +107,10 @@ class MusicRepository(
             .sortedByDescending { it.isLiked }
             .distinctBy { "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}|${it.durationMs / 1000}" }
             .sortedBy { it.title.lowercase() }
-    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+    }
+        // Merging and sorting a few thousand songs must not run on the main thread.
+        .flowOn(Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     // Group songs into Folders
     val songFolders: StateFlow<List<SongFolder>> = allSongs.combine(_rawDeviceSongs) { songs, _ ->
@@ -115,7 +121,7 @@ class MusicRepository(
                 songs = folderSongs
             )
         }.sortedBy { it.name.lowercase() }
-    }.stateIn(scope, SharingStarted.Lazily, emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Lazily, emptyList())
 
     val customPlaylists: Flow<List<PlaylistEntity>> = playlistDao.getAllPlaylists()
 
@@ -153,16 +159,7 @@ class MusicRepository(
                 }
                 // New ids only - existing rows keep likes, lyrics, play counts and edited tags.
                 songMetaDao.insertSongsIfNew(entities)
-                entities.forEach { e ->
-                    songMetaDao.updateScannedFields(
-                        id = e.songId,
-                        uriString = e.uriString,
-                        albumArtUri = e.albumArtUri,
-                        durationMs = e.durationMs,
-                        folderName = e.folderName,
-                        folderPath = e.folderPath
-                    )
-                }
+                songMetaDao.updateScannedFieldsBulk(entities)
             }
             deviceTracks.size
         } catch (e: Exception) {
@@ -230,24 +227,7 @@ class MusicRepository(
 
     fun getSongsForPlaylist(playlistId: Long): Flow<List<Song>> {
         return playlistDao.getSongsForPlaylist(playlistId).map { entities ->
-            entities.map { meta ->
-                Song(
-                    id = meta.songId,
-                    title = meta.title,
-                    artist = meta.artist,
-                    album = meta.album,
-                    durationMs = meta.durationMs,
-                    uriString = meta.uriString,
-                    albumArtUri = meta.albumArtUri,
-                    folderName = meta.folderName,
-                    folderPath = meta.folderPath,
-                    isLiked = meta.isLiked,
-                    playCount = meta.playCount,
-                    lastPlayed = meta.lastPlayed,
-                    lyrics = meta.lyrics,
-                    isDemo = meta.isDemo
-                )
-            }
+            entities.map { it.toSong() }
         }
     }
 
@@ -365,6 +345,24 @@ class MusicRepository(
         }
     }
 }
+
+/** One place that turns a stored row back into a playable song. */
+private fun SongMetaEntity.toSong(): Song = Song(
+    id = songId,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    uriString = uriString,
+    albumArtUri = albumArtUri,
+    folderName = folderName,
+    folderPath = folderPath,
+    playCount = playCount,
+    lastPlayed = lastPlayed,
+    isLiked = isLiked,
+    lyrics = lyrics,
+    isDemo = isDemo
+)
 
 private fun trackKey(title: String, artist: String, durationMs: Long): String =
     "${title.trim().lowercase()}|${artist.trim().lowercase()}|${durationMs / 1000}"
