@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -151,37 +152,34 @@ fun SongItemRow(
             )
         }
 
-        // Like button
-        if (!isSelecting) {
-            IconButton(
-                onClick = onLikeClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("song_like_${song.id}")
-            ) {
-                Icon(
-                    imageVector = if (song.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (song.isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
-                    tint = if (song.isLiked) BrandGreen else TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+        // Like and menu stay on the row in selection mode, dimmed rather than removed.
+        IconButton(
+            onClick = onLikeClick,
+            modifier = Modifier
+                .size(40.dp)
+                .alpha(if (isSelecting) 0.55f else 1f)
+                .testTag("song_like_${song.id}")
+        ) {
+            Icon(
+                imageVector = if (song.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = if (song.isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
+                tint = if (song.isLiked) BrandGreen else TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
         }
 
-        // More Options Button
-        if (!isSelecting) {
-            IconButton(
-                onClick = onMenuClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("song_menu_${song.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "More Options",
-                    tint = TextSecondary
-                )
-            }
+        IconButton(
+            onClick = onMenuClick,
+            modifier = Modifier
+                .size(40.dp)
+                .alpha(if (isSelecting) 0.55f else 1f)
+                .testTag("song_menu_${song.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "More Options",
+                tint = TextSecondary
+            )
         }
     }
 }
