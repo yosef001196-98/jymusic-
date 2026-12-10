@@ -327,6 +327,24 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectedSongList(): List<Song> = selectedSongs()
 
+    /** Like or unlike everything selected, following the first song's state. */
+    fun toggleLikeSelected() {
+        val songs = selectedSongs()
+        if (songs.isEmpty()) return
+        val allLiked = songs.all { it.isLiked }
+        viewModelScope.launch {
+            songs.filter { allLiked || !it.isLiked }.forEach { repository.toggleLike(it) }
+            _toastMessage.emit(if (allLiked) "Removed from Liked Songs" else "Added to Liked Songs")
+        }
+    }
+
+    /** Opens the tag editor for the song the bar is acting on. */
+    fun editSelectedSong() {
+        val song = selectedSongs().firstOrNull() ?: return
+        songForMenu.value = song
+        showEditTagsDialog.value = true
+    }
+
     fun requestDeleteSelected() {
         val songs = selectedSongs()
         if (songs.isEmpty()) return
