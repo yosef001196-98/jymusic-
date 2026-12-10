@@ -19,12 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.media.PlayerState
 import com.example.data.model.Song
-import com.example.ui.components.AutoLyricsDialog
+import com.example.ui.components.LyricsScreen
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
 import com.example.ui.theme.PitchBlack
+import com.example.ui.viewmodel.AutoLyricsUiState
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 
 /**
  * Renders key screens to PNG files that CI uploads as an artifact.
@@ -60,16 +60,13 @@ class ScreenshotTest {
 
     private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
 
-    private fun shoot(name: String, fromDialog: Boolean = false, content: @Composable () -> Unit) {
+    private fun shoot(name: String, content: @Composable () -> Unit) {
         try {
             // Infinite animations would keep Compose busy forever, so drive the clock by hand.
             rule.mainClock.autoAdvance = false
             rule.setContent(content)
             rule.mainClock.advanceTimeBy(1200)
-            // A Compose Dialog draws into its own window, so the activity's decor view stays
-            // black; capture the dialog window when the screen under test is a dialog.
-            val dialogView = if (fromDialog) ShadowDialog.getLatestDialog()?.window?.decorView else null
-            val view: View = dialogView ?: rule.activity.window.decorView
+            val view: View = rule.activity.window.decorView
             if (view.width == 0 || view.height == 0) {
                 view.measure(
                     View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
@@ -156,15 +153,21 @@ class ScreenshotTest {
 
     @Test
     fun lyricsScreen() {
-        // Manual lyrics keep this deterministic: the screen shows them without a network call.
-        shoot("lyrics_screen", fromDialog = true) {
-            AutoLyricsDialog(
-                song = songs[4],
-                manualLyrics = "Yeah, I've been tryna call\nI've been on my own for long enough\nMaybe you can show me how to love\nI've been looking for somebody",
-                positionMs = null,
-                onDismiss = {},
-                onSaveManualLyrics = {}
-            )
+        shoot("lyrics_screen") {
+            Box(Modifier.fillMaxSize().background(PitchBlack), contentAlignment = Alignment.Center) {
+                LyricsScreen(
+                    song = songs[4],
+                    state = AutoLyricsUiState(
+                        manualLyrics = "Yeah, I've been tryna call\n" +
+                            "I've been on my own for long enough\n" +
+                            "Maybe you can show me how to love\n" +
+                            "I've been looking for somebody"
+                    ),
+                    positionMs = null,
+                    onDismiss = {}, onTranslate = {}, onEdit = {},
+                    onWrongSong = {}, onRetry = {}, onSeek = null
+                )
+            }
         }
     }
 }
