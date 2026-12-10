@@ -34,6 +34,44 @@ object JYColor {
     val TrackInactive = Color(0xFF3A3A3A)
 }
 
+/**
+ * One complete set of colours. [DefaultPalette] is what ships today; the screenshot harness
+ * swaps it per render so a theme can be compared on the real layouts before anything is chosen.
+ */
+data class JyPalette(
+    val background: Color,
+    val surface: Color,
+    val surfaceHigh: Color,
+    val surfaceHighest: Color,
+    val hairline: Color,
+    val accent: Color,
+    val accentDim: Color,
+    val accentWash: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val onAccent: Color,
+    val trackInactive: Color
+)
+
+val DefaultPalette = JyPalette(
+    background = JYColor.Background,
+    surface = JYColor.Surface,
+    surfaceHigh = JYColor.SurfaceHigh,
+    surfaceHighest = JYColor.SurfaceHighest,
+    hairline = JYColor.Hairline,
+    accent = JYColor.Accent,
+    accentDim = JYColor.AccentDim,
+    accentWash = JYColor.AccentWash,
+    textPrimary = JYColor.TextPrimary,
+    textSecondary = JYColor.TextSecondary,
+    textTertiary = JYColor.TextTertiary,
+    onAccent = JYColor.OnAccent,
+    trackInactive = JYColor.TrackInactive
+)
+
+val LocalJyPalette = androidx.compose.runtime.staticCompositionLocalOf { DefaultPalette }
+
 /** Spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 dp. Nothing in between. */
 object JYSpace {
     val xs = 4.dp
