@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -13,7 +15,7 @@ import androidx.room.RoomDatabase
         ExcludedFolderEntity::class,
         AutoLyricsEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -36,11 +38,21 @@ abstract class AppDatabase : RoomDatabase() {
                     .fallbackToDestructiveMigrationOnDowngrade()
                     // 2 -> 3 adds the auto_lyrics table. Without this, an upgrade would not wipe,
                     // it would throw, because the fallback above no longer covers upgrades.
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                 INSTANCE = instance
                 instance
             }
         }
+    }
+}
+
+/**
+ * 3 -> 4 adds the user's own cover picture. Additive on purpose: one nullable column, nothing
+ * dropped, so likes, play counts, edited tags, lyrics and hidden flags all survive the update.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE songs_meta ADD COLUMN artOverride TEXT")
     }
 }
