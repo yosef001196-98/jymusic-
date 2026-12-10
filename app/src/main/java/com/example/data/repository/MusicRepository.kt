@@ -152,9 +152,11 @@ class MusicRepository(
     }
 
     suspend fun toggleLike(song: Song) = withContext(Dispatchers.IO) {
-        val newLiked = !song.isLiked
         ensureSongEntityExists(song)
+        // Read the stored flag, not the caller's copy, which can be stale.
+        val newLiked = !(songMetaDao.getSongById(song.id)?.isLiked ?: false)
         songMetaDao.updateLiked(song.id, newLiked)
+        newLiked
     }
 
     suspend fun recordSongPlayed(song: Song) = withContext(Dispatchers.IO) {
