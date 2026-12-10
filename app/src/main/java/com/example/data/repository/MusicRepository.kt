@@ -343,6 +343,10 @@ class MusicRepository(
         }
     }
 
+    suspend fun clearProfileAvatar() {
+        preferencesDataStore.clearProfileAvatar()
+    }
+
     suspend fun setThemeMode(mode: String) {
         preferencesDataStore.setThemeMode(mode)
     }
