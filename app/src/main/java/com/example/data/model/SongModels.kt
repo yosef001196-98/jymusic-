@@ -8,6 +8,8 @@ data class Song(
     val durationMs: Long = 0L,
     val uriString: String,
     val albumArtUri: String? = null,
+    // Set when the user picked their own cover; albumArtUri already points at it in that case.
+    val artOverride: String? = null,
     val folderName: String = "Music",
     val folderPath: String = "",
     val playCount: Int = 0,
