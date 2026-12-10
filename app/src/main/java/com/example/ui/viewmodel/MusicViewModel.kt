@@ -98,6 +98,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     // Set when Android needs the user to confirm deleting the file (API 29+).
     val pendingDeleteRequest = MutableStateFlow<android.content.IntentSender?>(null)
     private var songAwaitingDelete: Song? = null
+    private var songsAwaitingDelete: List<Song> = emptyList()
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
@@ -304,6 +305,58 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _selectedSongIds.value = current
     }
 
+    fun selectAll(ids: Collection<String>) {
+        _isSelecting.value = ids.isNotEmpty()
+        _selectedSongIds.value = ids.toSet()
+    }
+
+    private fun selectedSongs(): List<Song> {
+        val ids = _selectedSongIds.value
+        return allSongs.value.filter { it.id in ids }
+    }
+
+    fun playNextSelected() {
+        val songs = selectedSongs()
+        songs.asReversed().forEach { playerManager.playNextInQueue(it) }
+        viewModelScope.launch { _toastMessage.emit("${songs.size} will play next") }
+        cancelSelection()
+    }
+
+    fun hideSelected() {
+        val ids = _selectedSongIds.value
+        repository.hideSongs(ids)
+        viewModelScope.launch { _toastMessage.emit("Hid ${ids.size} songs from the library") }
+        cancelSelection()
+    }
+
+    fun selectedSongList(): List<Song> = selectedSongs()
+
+    fun requestDeleteSelected() {
+        val songs = selectedSongs()
+        if (songs.isEmpty()) return
+        val sender = repository.buildDeleteRequest(songs)
+        songsAwaitingDelete = songs
+        if (sender == null) {
+            finishBulkDelete(true)
+        } else {
+            pendingDeleteRequest.value = sender
+        }
+    }
+
+    private fun finishBulkDelete(approved: Boolean) {
+        val songs = songsAwaitingDelete
+        songsAwaitingDelete = emptyList()
+        pendingDeleteRequest.value = null
+        if (approved && songs.isNotEmpty()) {
+            viewModelScope.launch {
+                repository.deleteSongs(songs)
+                songs.forEach { playerManager.removeSongFromQueue(it.id) }
+                _toastMessage.emit("Deleted ${songs.size} songs")
+                cancelSelection()
+            }
+        }
+    }
+
     fun cancelSelection() {
         _isSelecting.value = false
         _selectedSongIds.value = emptySet()
@@ -378,6 +431,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onDeleteRequestResult(approved: Boolean) {
+        if (songsAwaitingDelete.isNotEmpty()) {
+            finishBulkDelete(approved)
+            return
+        }
         val song = songAwaitingDelete
         songAwaitingDelete = null
         pendingDeleteRequest.value = null
