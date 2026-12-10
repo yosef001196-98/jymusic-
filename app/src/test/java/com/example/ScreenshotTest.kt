@@ -1,20 +1,26 @@
 package com.example
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.media.PlayerState
 import com.example.data.model.Song
 import com.example.ui.components.AutoLyricsDialog
+import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
@@ -27,14 +33,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Renders key screens to PNG files that CI uploads as an artifact. */
+/**
+ * Renders key screens to PNG files that CI uploads as an artifact.
+ *
+ * The pixels come from drawing the activity's real decor view into a Bitmap under Robolectric's
+ * native graphics mode. `captureToImage()` is deliberately avoided: it waits for a window redraw
+ * that never happens in a headless Robolectric window and times out.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenshotTest {
 
     @get:Rule
-    val rule = createComposeRule()
+    val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val songs = listOf(
         Song("1", "Red-Headed-League-Chapter-1", "Unknown Artist", durationMs = 241000, uriString = "", folderName = "Telegram", isLiked = true),
@@ -47,14 +59,24 @@ class ScreenshotTest {
 
     private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
 
-    private fun shoot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shoot(name: String, content: @Composable () -> Unit) {
         try {
-            // Infinite animations would keep Compose "busy" forever, so drive the clock by hand.
+            // Infinite animations would keep Compose busy forever, so drive the clock by hand.
             rule.mainClock.autoAdvance = false
             rule.setContent(content)
-            rule.mainClock.advanceTimeBy(1000)
-            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            rule.mainClock.advanceTimeBy(1200)
+            val view: View = rule.activity.window.decorView
+            if (view.width == 0 || view.height == 0) {
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(2280, View.MeasureSpec.EXACTLY)
+                )
+                view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            }
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
             File(dir(), "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(dir(), "${name}_info.txt").writeText("bitmap ${bmp.width}x${bmp.height}\n")
         } catch (e: Throwable) {
             File(dir(), "${name}_error.txt").writeText(e.stackTraceToString())
         }
@@ -63,7 +85,10 @@ class ScreenshotTest {
     @Test
     fun songsList() {
         shoot("songs_list") {
-            Column(Modifier.fillMaxSize().background(PitchBlack).padding(horizontal = 8.dp, vertical = 16.dp)) {
+            Column(Modifier.fillMaxSize().background(PitchBlack)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 20.dp)) {
+                    Text("Songs", color = Color.White, fontSize = 26.sp)
+                }
                 songs.forEachIndexed { i, s ->
                     SongItemRow(
                         song = s, isPlaying = i == 2, isCurrent = i == 2,
@@ -79,7 +104,7 @@ class ScreenshotTest {
     fun selectionMode() {
         shoot("selection_mode") {
             Box(Modifier.fillMaxSize().background(PitchBlack)) {
-                Column(Modifier.padding(top = 120.dp, start = 8.dp, end = 8.dp)) {
+                Column(Modifier.padding(top = 96.dp, start = 8.dp, end = 8.dp)) {
                     songs.forEachIndexed { i, s ->
                         SongItemRow(
                             song = s, isPlaying = false, isCurrent = false,
@@ -102,8 +127,31 @@ class ScreenshotTest {
     }
 
     @Test
+    fun nowPlaying() {
+        shoot("now_playing") {
+            Box(Modifier.fillMaxSize().background(PitchBlack)) {
+                NowPlayingSheet(
+                    isVisible = true,
+                    playerState = PlayerState(
+                        currentSong = songs[4],
+                        isPlaying = true,
+                        currentPositionMs = 67000,
+                        durationMs = 200000,
+                        queue = songs,
+                        queueIndex = 4
+                    ),
+                    onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                    onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                    onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                    onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                    onOpenEqualizer = {}, onOpenQueue = {}
+                )
+            }
+        }
+    }
+
+    @Test
     fun lyricsScreen() {
-        // Best effort: the lyrics screen is a dialog window with its own view model.
         shoot("lyrics_screen") {
             Box(Modifier.fillMaxSize().background(PitchBlack)) {
                 AutoLyricsDialog(
