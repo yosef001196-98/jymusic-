@@ -243,8 +243,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleLike(song: Song) {
         viewModelScope.launch {
-            repository.toggleLike(song)
-            val msg = if (!song.isLiked) "Added to Liked Songs" else "Removed from Liked Songs"
+            val nowLiked = repository.toggleLike(song)
+            val msg = if (nowLiked) "Added to Liked Songs" else "Removed from Liked Songs"
             _toastMessage.emit(msg)
         }
     }
