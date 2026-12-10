@@ -64,6 +64,16 @@ class MusicRepository(
         _hiddenIds.value = next
     }
 
+    /** Hiding has to be reversible, so the library can show a way back. */
+    val hiddenCount: StateFlow<Int> = _hiddenIds
+        .map { it.size }
+        .stateIn(scope, SharingStarted.Eagerly, _hiddenIds.value.size)
+
+    fun unhideAll() {
+        hiddenPrefs.edit().remove("ids").apply()
+        _hiddenIds.value = emptySet()
+    }
+
     val excludedFolders: Flow<List<ExcludedFolderEntity>> = playlistDao.getExcludedFolders()
 
     // Flow of all songs merging scanner results and Room metadata
