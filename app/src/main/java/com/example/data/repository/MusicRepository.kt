@@ -81,7 +81,12 @@ class MusicRepository(
             } else {
                 song
             }
-        }.sortedBy { it.title.lowercase() }
+        }
+            // The same track saved in several folders shows up once. Same title, artist and length
+            // (to the second) count as the same track; a liked copy wins.
+            .sortedByDescending { it.isLiked }
+            .distinctBy { "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}|${it.durationMs / 1000}" }
+            .sortedBy { it.title.lowercase() }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     // Group songs into Folders
