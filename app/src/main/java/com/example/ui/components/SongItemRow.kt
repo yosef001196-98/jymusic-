@@ -134,14 +134,25 @@ fun SongItemRow(
                 .weight(1f)
                 .padding(end = 4.dp)
         ) {
-            Text(
-                text = song.title,
-                color = if (isCurrent) BrandGreen else TextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The row has no heart button any more, so the liked state is marked here.
+                if (song.isLiked) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "Liked",
+                        tint = BrandGreen,
+                        modifier = Modifier.padding(end = 6.dp).size(13.dp)
+                    )
+                }
+                Text(
+                    text = song.title,
+                    color = if (isCurrent) BrandGreen else TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = if (song.artist.isBlank() || song.artist.startsWith("Unknown", ignoreCase = true) || song.artist == "<unknown>")
                     song.folderName else song.artist,
@@ -149,36 +160,6 @@ fun SongItemRow(
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        // Like and menu stay on the row in selection mode, dimmed rather than removed.
-        IconButton(
-            onClick = onLikeClick,
-            modifier = Modifier
-                .size(40.dp)
-                .alpha(if (isSelecting) 0.55f else 1f)
-                .testTag("song_like_${song.id}")
-        ) {
-            Icon(
-                imageVector = if (song.isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = if (song.isLiked) "Remove from Liked Songs" else "Add to Liked Songs",
-                tint = if (song.isLiked) BrandGreen else TextSecondary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        IconButton(
-            onClick = onMenuClick,
-            modifier = Modifier
-                .size(40.dp)
-                .alpha(if (isSelecting) 0.55f else 1f)
-                .testTag("song_menu_${song.id}")
-        ) {
-            Icon(
-                imageVector = Icons.Default.MoreVert,
-                contentDescription = "More Options",
-                tint = TextSecondary
             )
         }
     }
