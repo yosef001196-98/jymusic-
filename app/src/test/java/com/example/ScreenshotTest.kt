@@ -227,9 +227,9 @@ class ScreenshotTest {
     @Composable
     private fun MiniPlayerSample(translucent: Boolean) {
         val palette = LocalJyPalette.current
-        // The wash is bright where the bar sits, so a translucent bar actually shows it through.
-        // On plain black a frosted bar looks identical to a solid one.
-        Column(
+        // The wash is bright where the bar sits, so a translucent bar actually shows it through:
+        // over plain black a frosted bar looks identical to a solid one.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
@@ -242,7 +242,15 @@ class ScreenshotTest {
                     )
                 )
         ) {
-            Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp)) {
+                songs.take(4).forEachIndexed { i, s ->
+                    SongItemRow(
+                        song = s, isPlaying = false, isCurrent = i == 1,
+                        isSelecting = false, isSelected = false,
+                        onClick = {}, onLongClick = {}, onMenuClick = {}
+                    )
+                }
+            }
             MiniPlayer(
                 playerState = PlayerState(
                     currentSong = songs[4],
@@ -254,7 +262,7 @@ class ScreenshotTest {
                 ),
                 onExpand = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
                 translucent = translucent,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
             )
         }
     }
