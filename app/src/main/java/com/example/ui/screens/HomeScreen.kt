@@ -246,6 +246,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { picked -> if (picked != null) coverCropUri = picked }
+    // Which songs a picked picture lands on: the whole long-press selection, or the one song
+    // whose tags were being edited.
+    var coverTargets by remember { mutableStateOf<List<Song>>(emptyList()) }
+    // A song that already has its own picture: ask whether to replace it or drop it.
+    var coverChoice by remember { mutableStateOf<Song?>(null) }
     val askedOnce = rememberSaveable { mutableStateOf(false) }
 
     fun audioPermission(): String =
@@ -837,6 +842,17 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                 viewModel.toggleLikeSelected()
                             },
                             onEdit = { viewModel.editSelectedSong() },
+                            onCover = {
+                                val picked = viewModel.selectedSongList()
+                                if (picked.size == 1 && picked.first().artOverride != null) {
+                                    coverChoice = picked.first()
+                                } else if (picked.isNotEmpty()) {
+                                    coverTargets = picked
+                                    coverPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            },
                             onAddTo = { viewModel.showPlaylistPicker.value = true },
                             onPlayNext = { viewModel.playNextSelected() },
                             onShare = {
@@ -931,6 +947,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.showEditTagsDialog.value = false },
                 onChangeCover = {
+                    coverTargets = listOfNotNull(songForMenu)
                     coverPicker.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
@@ -949,8 +966,47 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onDismiss = { coverCropUri = null },
                 onCropped = { square ->
                     coverCropUri = null
-                    songForMenu?.let { viewModel.setSongCover(it, square) }
+                    val targets = coverTargets.ifEmpty { listOfNotNull(songForMenu) }
+                    targets.forEach { viewModel.setSongCover(it, square) }
+                    coverTargets = emptyList()
+                    if (isSelecting) viewModel.cancelSelection()
                 }
+            )
+        }
+
+        // A song that already has its own picture: replace it, or go back to the album art.
+        val choiceSong = coverChoice
+        if (choiceSong != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { coverChoice = null },
+                title = { Text("Picture", color = TextPrimary, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        "This song already has its own picture.",
+                        color = TextSecondary
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        coverTargets = listOf(choiceSong)
+                        coverChoice = null
+                        coverPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }) {
+                        Text("Replace", color = BrandGreen, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        viewModel.resetSongCover(choiceSong)
+                        coverChoice = null
+                        if (isSelecting) viewModel.cancelSelection()
+                    }) {
+                        Text("Remove", color = Color(0xFFFF6B6B))
+                    }
+                },
+                containerColor = SurfaceDark2
             )
         }
 
