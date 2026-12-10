@@ -58,7 +58,14 @@ fun MiniPlayer(
     onNext: (() -> Unit)? = null,
     onPrevious: (() -> Unit)? = null,
     // Frosted variant: the bar lets what is behind it through instead of sitting on a solid card.
-    translucent: Boolean = false
+    translucent: Boolean = false,
+    // Which parts of the bar are shown. Every default keeps the bar exactly as it is today.
+    showArt: Boolean = true,
+    showArtist: Boolean = true,
+    showNextButton: Boolean = true,
+    showProgress: Boolean = true,
+    // The minimum: one pill, play/pause on the left, the title beside it, nothing else.
+    minimal: Boolean = false
 ) {
     val palette = LocalJyPalette.current
     val song = playerState.currentSong ?: return
@@ -71,6 +78,47 @@ fun MiniPlayer(
 
     var dragY by remember { mutableFloatStateOf(0f) }
     var swipeX by remember { mutableFloatStateOf(0f) }
+
+    if (minimal) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = JYSpace.l, vertical = JYSpace.xs)
+                .clip(RoundedCornerShape(JYRadius.pill))
+                .background(palette.surfaceHigh.copy(alpha = 0.72f))
+                .clickable(onClick = onExpand)
+                .padding(horizontal = JYSpace.s, vertical = JYSpace.xs)
+                .testTag("mini_player"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(JYSize.touch)
+                    .clip(RoundedCornerShape(JYRadius.pill))
+                    .clickable(onClick = onTogglePlay)
+                    .testTag("mini_play_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playerState.isPlaying) JYIcons.Pause else JYIcons.Play,
+                    contentDescription = if (playerState.isPlaying) "Pause" else "Play",
+                    tint = palette.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(Modifier.width(JYSpace.s))
+            Text(
+                text = song.title,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        return
+    }
 
     Column(
         modifier = modifier
@@ -121,31 +169,35 @@ fun MiniPlayer(
                 .padding(start = JYSpace.s, end = JYSpace.xs, top = JYSpace.s, bottom = JYSpace.s),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(JYSize.miniArt)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(palette.surfaceHighest),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!song.albumArtUri.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = song.albumArtUri,
-                        contentDescription = song.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight()
-                    )
-                } else {
-                    Icon(
-                        imageVector = JYIcons.MusicNote,
-                        contentDescription = null,
-                        tint = palette.textTertiary,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (showArt) {
+                Box(
+                    modifier = Modifier
+                        .size(JYSize.miniArt)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.surfaceHighest),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!song.albumArtUri.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = song.albumArtUri,
+                            contentDescription = song.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = JYIcons.MusicNote,
+                            contentDescription = null,
+                            tint = palette.textTertiary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.width(JYSpace.m))
+                Spacer(Modifier.width(JYSpace.m))
+            } else {
+                Spacer(Modifier.width(JYSpace.s))
+            }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -156,16 +208,18 @@ fun MiniPlayer(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = song.artist,
-                    color = palette.textSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (showArtist) {
+                    Text(
+                        text = song.artist,
+                        color = palette.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
-            if (onNext != null) {
+            if (showNextButton && onNext != null) {
                 IconButton(
                     onClick = onNext,
                     modifier = Modifier
@@ -207,18 +261,20 @@ fun MiniPlayer(
         }
 
         // Progress line pinned to the bottom edge of the card.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(JYSize.miniProgressHeight)
-                .background(palette.trackInactive)
-        ) {
+        if (showProgress) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(palette.accent)
-            )
+                    .fillMaxWidth()
+                    .height(JYSize.miniProgressHeight)
+                    .background(palette.trackInactive)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .background(palette.accent)
+                )
+            }
         }
     }
 }
