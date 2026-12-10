@@ -30,6 +30,22 @@ interface SongMetaDao {
         folderPath: String
     )
 
+    // A rescan touches every row. Doing that in one transaction instead of one per row is the
+    // difference between a fast refresh and a library that crawls in on a big collection.
+    @Transaction
+    suspend fun updateScannedFieldsBulk(items: List<SongMetaEntity>) {
+        items.forEach {
+            updateScannedFields(
+                id = it.songId,
+                uriString = it.uriString,
+                albumArtUri = it.albumArtUri,
+                durationMs = it.durationMs,
+                folderName = it.folderName,
+                folderPath = it.folderPath
+            )
+        }
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSong(song: SongMetaEntity)
 
