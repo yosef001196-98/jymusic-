@@ -96,11 +96,18 @@ fun ProfileScreen(
             }
 
             Spacer(Modifier.height(20.dp))
+            Text(
+                text = "Your name",
+                color = JYColor.TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = editedName,
                 onValueChange = { editedName = it },
                 singleLine = true,
-                label = { Text("Your name", color = JYColor.TextSecondary) },
                 placeholder = { Text("Name on the home screen", color = JYColor.TextTertiary) },
                 modifier = Modifier.fillMaxWidth().testTag("profile_name_field"),
                 shape = RoundedCornerShape(12.dp),
@@ -111,7 +118,6 @@ fun ProfileScreen(
                     unfocusedBorderColor = JYColor.Hairline,
                     focusedContainerColor = JYColor.SurfaceHigh,
                     unfocusedContainerColor = JYColor.SurfaceHigh,
-                    focusedLabelColor = JYColor.Accent,
                     cursorColor = JYColor.Accent
                 )
             )
