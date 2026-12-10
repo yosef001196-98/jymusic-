@@ -29,6 +29,7 @@ import com.example.data.lyrics.LyricLine
 import com.example.data.lyrics.LyricsStatus
 import com.example.data.media.PlayerState
 import com.example.data.model.Song
+import com.example.ui.components.HomeHeader
 import com.example.ui.components.LyricsScreen
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.NowPlayingSheet
@@ -41,6 +42,7 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.JyPalette
 import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.PitchBlack
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.viewmodel.AutoLyricsUiState
 import java.io.File
 import org.junit.Rule
@@ -76,20 +78,12 @@ class ScreenshotTest {
 
     private fun dir() = File(System.getProperty("user.dir"), "build/screenshots").apply { mkdirs() }
 
-    private fun shoot(name: String, settleMs: Long = 0, content: @Composable () -> Unit) {
+    private fun shoot(name: String, content: @Composable () -> Unit) {
         try {
             // Infinite animations would keep Compose busy forever, so drive the clock by hand.
             rule.mainClock.autoAdvance = false
             rule.setContent(content)
             rule.mainClock.advanceTimeBy(1200)
-            if (settleMs > 0) {
-                // A picture is loaded off the main thread; give it real time, then let the main
-                // looper run so the row recomposes with it before the frame is drawn.
-                Thread.sleep(settleMs)
-                rule.waitForIdle()
-                rule.mainClock.advanceTimeBy(400)
-                rule.waitForIdle()
-            }
             val view: View = rule.activity.window.decorView
             if (view.width == 0 || view.height == 0) {
                 view.measure(
@@ -376,64 +370,60 @@ class ScreenshotTest {
         }
     }
 
-    /**
-     * A song with a picture of its own: the row and the bar both show it, next to rows that still
-     * fall back to the placeholder. The picture is a real file on disk, so this is the same path
-     * the app takes after the user picks and crops one.
-     */
-    @Test
-    fun realAppCover() {
-        val context = rule.activity
-        val coverFile = File(context.cacheDir, "test_cover.png")
-        val cover = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(cover)
+    /** A stand-in profile photo, written to disk so the avatar goes through the app's own decode. */
+    private fun writeTestPhoto(name: String): String {
+        val file = File(rule.activity.cacheDir, name)
+        val bmp = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = LinearGradient(
             0f, 0f, 240f, 240f,
-            intArrayOf(0xFFF6B26B.toInt(), 0xFFE0577E.toInt(), 0xFF2B1B4A.toInt()),
+            intArrayOf(0xFF6E8BFF.toInt(), 0xFF9B5CF6.toInt(), 0xFF2B1B4A.toInt()),
             null, Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, 240f, 240f, paint)
         paint.shader = null
-        paint.color = 0xFFFFE7A3.toInt()
-        canvas.drawCircle(150f, 80f, 44f, paint)
+        paint.color = 0xFFFFD9A8.toInt()
+        canvas.drawCircle(120f, 96f, 44f, paint)
         paint.color = 0xFF1B1030.toInt()
-        canvas.drawRect(0f, 176f, 240f, 240f, paint)
-        coverFile.outputStream().use { cover.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val coverUri = "file://" + coverFile.absolutePath
-        val withCover = songs[4].copy(albumArtUri = coverUri, artOverride = coverUri)
+        canvas.drawOval(android.graphics.RectF(48f, 150f, 192f, 280f), paint)
+        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return file.absolutePath
+    }
 
-        shoot("real_app_cover", settleMs = 1500) {
+    /** The home header with the photo and the name set, on the real rows and the real bar. */
+    @Test
+    fun realAppProfileHeader() {
+        val photo = writeTestPhoto("profile_photo.png")
+        shoot("real_app_profile_header") {
             MyApplicationTheme {
                 Box(Modifier.fillMaxSize().background(JYColor.Background)) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                        Text(
-                            "Songs",
-                            color = JYColor.TextPrimary,
-                            fontSize = 26.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp)
+                    Column(Modifier.fillMaxSize()) {
+                        HomeHeader(
+                            greeting = "Good evening",
+                            name = "Youssef",
+                            avatarPath = photo,
+                            isScanning = false,
+                            isSearchVisible = false,
+                            onAvatarClick = {},
+                            onScanClick = {},
+                            onSearchClick = {},
+                            onEqualizerClick = {},
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
-                        SongItemRow(
-                            song = songs[0], isPlaying = false, isCurrent = false,
-                            isSelecting = false, isSelected = false,
-                            onClick = {}, onLongClick = {}, onMenuClick = {}
-                        )
-                        SongItemRow(
-                            song = withCover, isPlaying = true, isCurrent = true,
-                            isSelecting = false, isSelected = false,
-                            onClick = {}, onLongClick = {}, onMenuClick = {}
-                        )
-                        songs.drop(1).take(5).forEach { s ->
-                            SongItemRow(
-                                song = s, isPlaying = false, isCurrent = false,
-                                isSelecting = false, isSelected = false,
-                                onClick = {}, onLongClick = {}, onMenuClick = {}
-                            )
+                        Column(Modifier.padding(horizontal = 8.dp)) {
+                            songs.take(6).forEachIndexed { i, s ->
+                                SongItemRow(
+                                    song = s, isPlaying = false, isCurrent = i == 1,
+                                    isSelecting = false, isSelected = false,
+                                    onClick = {}, onLongClick = {}, onMenuClick = {}
+                                )
+                            }
                         }
                     }
                     MiniPlayer(
                         playerState = PlayerState(
-                            currentSong = withCover,
+                            currentSong = songs[4],
                             isPlaying = true,
                             currentPositionMs = 67000,
                             durationMs = 200000,
@@ -446,6 +436,24 @@ class ScreenshotTest {
                         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
                     )
                 }
+            }
+        }
+    }
+
+    /** The profile screen itself, with the photo and the name in place. */
+    @Test
+    fun realAppProfile() {
+        val photo = writeTestPhoto("profile_photo_screen.png")
+        shoot("real_app_profile") {
+            MyApplicationTheme {
+                ProfileScreen(
+                    name = "Youssef",
+                    avatarPath = photo,
+                    onPickPhoto = {},
+                    onRemovePhoto = {},
+                    onSave = {},
+                    onClose = {}
+                )
             }
         }
     }
