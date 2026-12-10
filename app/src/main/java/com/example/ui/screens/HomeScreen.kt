@@ -936,7 +936,13 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                         viewModel.showLyricsDialog.value = false
                         viewModel.lyricsSong.value = null
                     },
-                    onSaveManualLyrics = { text -> viewModel.saveLyrics(lyricsTarget.id, text) }
+                    onSaveManualLyrics = { text -> viewModel.saveLyrics(lyricsTarget.id, text) },
+                    onSeek = if (playerState.currentSong?.id == lyricsTarget.id) {
+                        { ms ->
+                            viewModel.seekTo(ms)
+                            if (!playerState.isPlaying) viewModel.togglePlayPause()
+                        }
+                    } else null
                 )
             }
         }
