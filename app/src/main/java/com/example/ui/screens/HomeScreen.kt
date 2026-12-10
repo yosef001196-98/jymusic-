@@ -10,6 +10,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -136,6 +140,20 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val allSongs by viewModel.allSongs.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
     val hiddenCount by viewModel.hiddenCount.collectAsState()
+
+    // One-time hint so the long-press actions are discoverable, then never again.
+    val hintPrefs = remember {
+        appContext.getSharedPreferences("jym_hints", android.content.Context.MODE_PRIVATE)
+    }
+    var showLongPressHint by remember {
+        mutableStateOf(!hintPrefs.getBoolean("longpress_seen", false))
+    }
+    LaunchedEffect(isSelecting) {
+        if (isSelecting && showLongPressHint) {
+            hintPrefs.edit().putBoolean("longpress_seen", true).apply()
+            showLongPressHint = false
+        }
+    }
     val playlistsWithArt by viewModel.playlistsWithArt.collectAsState()
     val customPlaylists by viewModel.customPlaylists.collectAsState()
     val userPrefs by viewModel.userPreferences.collectAsState()
@@ -218,6 +236,13 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     }
 
     val appContext = LocalContext.current
+    // One short tick per action: enough to feel the mode change, never a delay.
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticTick = {
+        haptic.performHapticFeedback(
+            androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove
+        )
+    }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     val askedOnce = rememberSaveable { mutableStateOf(false) }
 
@@ -632,6 +657,17 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                         }
                                     }
 
+                                    if (showLongPressHint && allSongs.isNotEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "Long-press a song to like, share, hide or edit it",
+                                                color = TextSecondary,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(bottom = 6.dp)
+                                            )
+                                        }
+                                    }
+
                                     // Hiding a song is reversible: say how many are hidden and
                                     // give the way back instead of leaving them stranded.
                                     if (hiddenCount > 0) {
@@ -800,25 +836,38 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                         onClose = { viewModel.cancelSelection() },
                         modifier = Modifier.align(Alignment.TopCenter)
                     )
-                    SelectionActionBar(
-                        onAddTo = { viewModel.showPlaylistPicker.value = true },
-                        onPlayNext = { viewModel.playNextSelected() },
-                        onShare = {
-                            val uris = ArrayList<android.net.Uri>(
-                                viewModel.selectedSongList().map { android.net.Uri.parse(it.uriString) }
-                            )
-                            if (uris.isNotEmpty()) {
-                                val send = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
-                                    type = "audio/*"
-                                    putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
-                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+
+                // Slides in and out instead of popping, so entering selection reads as a mode.
+                AnimatedVisibility(
+                    visible = isSelecting,
+                    enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                ) {
+                        SelectionActionBar(
+                            onLike = {
+                                hapticTick()
+                                viewModel.toggleLikeSelected()
+                            },
+                            onEdit = { viewModel.editSelectedSong() },
+                            onAddTo = { viewModel.showPlaylistPicker.value = true },
+                            onPlayNext = { viewModel.playNextSelected() },
+                            onShare = {
+                                val uris = ArrayList<android.net.Uri>(
+                                    viewModel.selectedSongList().map { android.net.Uri.parse(it.uriString) }
+                                )
+                                if (uris.isNotEmpty()) {
+                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+                                        type = "audio/*"
+                                        putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    appContext.startActivity(android.content.Intent.createChooser(send, "Share songs"))
                                 }
-                                appContext.startActivity(android.content.Intent.createChooser(send, "Share songs"))
-                            }
-                        },
-                        onHide = { viewModel.hideSelected() },
-                        onDelete = { showBulkDeleteConfirm = true },
-                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                            },
+                            onHide = { viewModel.hideSelected() },
+                            onDelete = { showBulkDeleteConfirm = true }
                     )
                 }
 
