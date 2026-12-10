@@ -5,6 +5,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest
@@ -33,3 +36,12 @@ jobs:
           app/build/screenshots/
           app/build/reports/tests/testDebugUnitTest/
         if-no-files-found: warn
+    - name: Publish screenshots to a pre-release (ignored by the app updater)
+      if: always()
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        if ls app/build/screenshots/* >/dev/null 2>&1; then
+          gh release view ui-screenshots >/dev/null 2>&1 || gh release create ui-screenshots --prerelease --title "UI screenshots (CI)" --notes "Rendered by CI, not an app release."
+          gh release upload ui-screenshots app/build/screenshots/* --clobber
+        fi
