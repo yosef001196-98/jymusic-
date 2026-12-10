@@ -275,6 +275,12 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     }
 
     val likedSongs = remember(allSongs) { allSongs.filter { it.isLiked } }
+    // The player keeps its own copy of the current song, so take the like flag from the live library.
+    val livePlayerState = remember(playerState, likedSongs) {
+        val cur = playerState.currentSong
+        if (cur == null) playerState
+        else playerState.copy(currentSong = cur.copy(isLiked = likedSongs.any { it.id == cur.id }))
+    }
     val recentlyPlayedSongs = remember(allSongs) {
         allSongs.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }.take(25)
     }
@@ -499,7 +505,10 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                 // If Detail View open (e.g. Playlist, Folder, Artist, Album)
                 if (detailView != null) {
                     DetailViewScreen(
-                        detailView = detailView!!,
+                        detailView = detailView!!.let { dv ->
+                            if (dv is DetailView.PlaylistView && dv.playlistId == null && dv.title == "Liked Songs")
+                                dv.copy(songs = likedSongs) else dv
+                        },
                         currentSongId = playerState.currentSong?.id,
                         isPlaying = playerState.isPlaying,
                         isSelecting = isSelecting,
@@ -553,7 +562,8 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                     else viewModel.playSong(song, filteredSongs)
                                 },
                                 onLongClick = { viewModel.startSelection(song.id) },
-                                onMenuClick = { viewModel.songForMenu.value = song }
+                                onMenuClick = { viewModel.songForMenu.value = song },
+                                onLikeClick = { viewModel.toggleLike(song) }
                             )
                         }
                     }
@@ -662,7 +672,8 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                                 else viewModel.playSong(song, allSongs)
                                             },
                                             onLongClick = { viewModel.startSelection(song.id) },
-                                            onMenuClick = { viewModel.songForMenu.value = song }
+                                            onMenuClick = { viewModel.songForMenu.value = song },
+                                            onLikeClick = { viewModel.toggleLike(song) }
                                         )
                                     }
                                 }
@@ -691,34 +702,6 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                             onClick = {
                                                 viewModel.openDetail(
                                                     DetailView.PlaylistView("Liked Songs", likedSongs)
-                                                )
-                                            }
-                                        )
-                                    }
-
-                                    item {
-                                        PlaylistCard(
-                                            title = "Most Played",
-                                            songCount = mostPlayedSongs.size,
-                                            icon = Icons.Default.TrendingUp,
-                                            gradientColors = listOf(Color(0xFFff416c), Color(0xFFff4b2b)),
-                                            onClick = {
-                                                viewModel.openDetail(
-                                                    DetailView.PlaylistView("Most Played", mostPlayedSongs)
-                                                )
-                                            }
-                                        )
-                                    }
-
-                                    item {
-                                        PlaylistCard(
-                                            title = "Recently Played",
-                                            songCount = recentlyPlayedSongs.size,
-                                            icon = Icons.Default.History,
-                                            gradientColors = listOf(Color(0xFF11998e), Color(0xFF38ef7d)),
-                                            onClick = {
-                                                viewModel.openDetail(
-                                                    DetailView.PlaylistView("Recently Played", recentlyPlayedSongs)
                                                 )
                                             }
                                         )
@@ -816,7 +799,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
         // The Showstopper "Now Playing" Screen (Swipe to minimize without stopping audio)
         NowPlayingSheet(
             isVisible = isNowPlayingExpanded,
-            playerState = playerState,
+            playerState = livePlayerState,
             onClose = { viewModel.setNowPlayingExpanded(false) },
             onTogglePlay = { viewModel.togglePlayPause() },
             onNext = { viewModel.playNext() },
@@ -843,7 +826,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
         // Three Dots Options Bottom Sheet
         if (songForMenu != null && !showSongInfo && !showDeleteConfirm) {
             SongOptionsBottomSheet(
-                song = songForMenu!!,
+                song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.songForMenu.value = null },
                 onPlayNext = { viewModel.playNextInQueue(songForMenu!!) },
                 onAddToQueue = { viewModel.addToQueue(songForMenu!!) },
@@ -870,7 +853,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
         // Edit Track Tags Dialog
         if (showEditTags && songForMenu != null) {
             EditTrackTagsDialog(
-                song = songForMenu!!,
+                song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.showEditTagsDialog.value = false },
                 onSave = { newTitle, newArtist ->
                     viewModel.updateSongTags(songForMenu!!, newTitle, newArtist)
@@ -892,7 +875,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
         // Song Info Dialog
         if (showSongInfo && songForMenu != null) {
             SongInfoDialog(
-                song = songForMenu!!,
+                song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.showSongInfoDialog.value = false }
             )
         }
