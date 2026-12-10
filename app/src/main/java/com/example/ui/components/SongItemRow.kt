@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,14 +87,23 @@ fun SongItemRow(
                     onLongClick()
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
             .testTag("song_item_${song.id}")
     ) {
+        if (isSelecting) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = if (isSelected) "Selected" else "Not selected",
+                tint = if (isSelected) BrandGreen else TextSecondary,
+                modifier = Modifier.padding(end = 12.dp).size(26.dp)
+            )
+        }
+
         // Thumbnail Art
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .size(56.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(SurfaceDark3),
             contentAlignment = Alignment.Center
         ) {
@@ -102,7 +112,7 @@ fun SongItemRow(
                     model = song.albumArtUri,
                     contentDescription = song.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(56.dp)
                 )
             } else {
                 Icon(
@@ -113,21 +123,6 @@ fun SongItemRow(
                 )
             }
 
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(BrandGreen.copy(alpha = 0.6f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Selected",
-                        tint = Color.Black,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -141,15 +136,16 @@ fun SongItemRow(
             Text(
                 text = song.title,
                 color = if (isCurrent) BrandGreen else TextPrimary,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${song.artist} • ${song.durationFormatted}",
+                text = if (song.artist.isBlank() || song.artist.startsWith("Unknown", ignoreCase = true) || song.artist == "<unknown>")
+                    song.folderName else song.artist,
                 color = TextSecondary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
