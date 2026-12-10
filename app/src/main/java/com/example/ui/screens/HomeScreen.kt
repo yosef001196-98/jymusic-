@@ -62,6 +62,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -105,7 +106,6 @@ import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.PlaybackSpeedBottomSheet
 import com.example.ui.components.PlaylistCard
 import com.example.ui.components.PlaylistPickerDialog
-import com.example.ui.components.SelectionBottomBar
 import com.example.ui.components.SleepTimerDialog
 import com.example.ui.components.SongInfoDialog
 import com.example.ui.components.SongItemRow
@@ -135,6 +135,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val playerState by viewModel.playerState.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
+    val hiddenCount by viewModel.hiddenCount.collectAsState()
     val playlistsWithArt by viewModel.playlistsWithArt.collectAsState()
     val customPlaylists by viewModel.customPlaylists.collectAsState()
     val userPrefs by viewModel.userPreferences.collectAsState()
@@ -147,7 +148,6 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val isSelecting by viewModel.isSelecting.collectAsState()
     val detailView by viewModel.detailView.collectAsState()
     val isNowPlayingExpanded by viewModel.isNowPlayingExpanded.collectAsState()
-    val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
     val updateState by updateViewModel.state.collectAsState()
 
     val showEqualizer by viewModel.showEqualizerDialog.collectAsState()
@@ -676,6 +676,35 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                                 isScanning = isScanning,
                                                 onClick = { requestScan() }
                                             )
+                                        }
+                                    }
+
+                                    // Hiding a song is reversible: say how many are hidden and
+                                    // give the way back instead of leaving them stranded.
+                                    if (hiddenCount > 0) {
+                                        item {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (hiddenCount == 1) "1 hidden song"
+                                                    else "$hiddenCount hidden songs",
+                                                    color = TextSecondary,
+                                                    fontSize = 12.sp
+                                                )
+                                                TextButton(
+                                                    onClick = { viewModel.unhideAll() },
+                                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Unhide all",
+                                                        color = BrandGreen,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
 
