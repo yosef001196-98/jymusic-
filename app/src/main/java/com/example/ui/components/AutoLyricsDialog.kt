@@ -109,110 +109,17 @@ fun AutoLyricsDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = SurfaceDark2,
-            border = BorderStroke(1.dp, SurfaceBorder),
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f)
-                .testTag("auto_lyrics_dialog")
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-            // The song's own cover, blurred and dimmed, as the background of the screen.
-            if (!song.albumArtUri.isNullOrEmpty()) {
-                AsyncImage(
-                    model = song.albumArtUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().blur(40.dp)
-                )
-                Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
-            }
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Header(song = song, onDismiss = onDismiss)
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(132.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(SurfaceDark3),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!song.albumArtUri.isNullOrEmpty()) {
-                            AsyncImage(
-                                model = song.albumArtUri,
-                                contentDescription = song.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(48.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Box(modifier = Modifier.weight(1f)) {
-                    when {
-                        state.hasManual -> ManualBody(
-                            text = state.manualLyrics.orEmpty(),
-                            translation = state.translation,
-                            showTranslation = state.showTranslation
-                        )
-                        state.loading -> LoadingBody()
-                        else -> AutoBody(
-                            state = state,
-                            positionMs = positionMs,
-                            onSeek = onSeek,
-                            onSearch = viewModel::searchAgain,
-                            onTitle = viewModel::updateSearchTitle,
-                            onArtist = viewModel::updateSearchArtist
-                        )
-                    }
-                }
-
-                state.message?.let { message ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = message,
-                        color = ErrorRed,
-                        fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                state.translationMessage?.let { message ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = message,
-                        color = TextSecondary,
-                        fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
-                Spacer(modifier = Modifier.height(8.dp))
-                Actions(
-                    state = state,
-                    onTranslate = viewModel::toggleTranslation,
-                    onEdit = { showEditor = true },
-                    onWrongSong = viewModel::showSearchFields,
-                    onRetry = { viewModel.refresh(force = true) }
-                )
-            }
-            }
-        }
+        LyricsScreen(
+            song = song,
+            state = state,
+            positionMs = positionMs,
+            onDismiss = onDismiss,
+            onTranslate = viewModel::toggleTranslation,
+            onEdit = { showEditor = true },
+            onWrongSong = viewModel::showSearchFields,
+            onRetry = { viewModel.refresh(force = true) },
+            onSeek = onSeek
+        )
     }
 
     if (showEditor) {
@@ -227,6 +134,128 @@ fun AutoLyricsDialog(
                 viewModel.onManualLyricsSaved(text)
             }
         )
+    }
+}
+
+/**
+ * The lyrics screen itself, without the dialog window around it, so it can also be rendered
+ * on its own (the screenshot test does exactly that).
+ */
+@Composable
+internal fun LyricsScreen(
+    song: Song,
+    state: AutoLyricsUiState,
+    positionMs: Long?,
+    onDismiss: () -> Unit,
+    onTranslate: () -> Unit,
+    onEdit: () -> Unit,
+    onWrongSong: () -> Unit,
+    onRetry: () -> Unit,
+    onSeek: ((Long) -> Unit)?
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SurfaceDark2,
+        border = BorderStroke(1.dp, SurfaceBorder),
+        modifier = Modifier
+            .fillMaxWidth(0.94f)
+            .fillMaxHeight(0.88f)
+            .testTag("auto_lyrics_dialog")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        // The song's own cover, blurred and dimmed, as the background of the screen.
+        if (!song.albumArtUri.isNullOrEmpty()) {
+            AsyncImage(
+                model = song.albumArtUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().blur(40.dp)
+            )
+            Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
+        }
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Header(song = song, onDismiss = onDismiss)
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(132.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(SurfaceDark3),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!song.albumArtUri.isNullOrEmpty()) {
+                        AsyncImage(
+                            model = song.albumArtUri,
+                            contentDescription = song.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.MusicNote,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(modifier = Modifier.weight(1f)) {
+                when {
+                    state.hasManual -> ManualBody(
+                        text = state.manualLyrics.orEmpty(),
+                        translation = state.translation,
+                        showTranslation = state.showTranslation
+                    )
+                    state.loading -> LoadingBody()
+                    else -> AutoBody(
+                        state = state,
+                        positionMs = positionMs,
+                        onSeek = onSeek,
+                        onSearch = viewModel::searchAgain,
+                        onTitle = viewModel::updateSearchTitle,
+                        onArtist = viewModel::updateSearchArtist
+                    )
+                }
+            }
+
+            state.message?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    color = ErrorRed,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            state.translationMessage?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Actions(
+                state = state,
+                onTranslate = onTranslate,
+                onEdit = onEdit,
+                onWrongSong = onWrongSong,
+                onRetry = onRetry
+            )
+        }
+        }
     }
 }
 
