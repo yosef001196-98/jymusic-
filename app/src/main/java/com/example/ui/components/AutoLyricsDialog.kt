@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
@@ -47,7 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -114,9 +118,49 @@ fun AutoLyricsDialog(
                 .fillMaxHeight(0.88f)
                 .testTag("auto_lyrics_dialog")
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Box(modifier = Modifier.fillMaxSize()) {
+            // The song's own cover, blurred and dimmed, as the background of the screen.
+            if (!song.albumArtUri.isNullOrEmpty()) {
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize().blur(40.dp)
+                )
+                Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
+            }
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
                 Header(song = song, onDismiss = onDismiss)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(132.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(SurfaceDark3),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!song.albumArtUri.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = song.albumArtUri,
+                                contentDescription = song.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = TextSecondary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Box(modifier = Modifier.weight(1f)) {
                     when {
@@ -166,6 +210,7 @@ fun AutoLyricsDialog(
                     onWrongSong = viewModel::showSearchFields,
                     onRetry = { viewModel.refresh(force = true) }
                 )
+            }
             }
         }
     }
@@ -443,7 +488,7 @@ private fun LyricsList(
                         if (onSeek != null && line.isTimed) Modifier.clickable { onSeek(line.startMs) }
                         else Modifier
                     )
-                    .padding(vertical = 5.dp)
+                    .padding(vertical = 7.dp)
             ) {
                 Text(
                     text = line.text,
@@ -452,7 +497,8 @@ private fun LyricsList(
                         activeIndex >= 0 -> TextSecondary
                         else -> TextPrimary
                     },
-                    fontSize = if (isActive) 17.sp else 15.sp,
+                    fontSize = if (isActive) 19.sp else 16.sp,
+                    lineHeight = if (isActive) 27.sp else 24.sp,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
                 )
                 if (showTranslation) {
@@ -461,8 +507,9 @@ private fun LyricsList(
                         Text(
                             text = translated,
                             color = if (isActive) TextPrimary else TextSecondary,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 1.dp)
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                     }
                 }
