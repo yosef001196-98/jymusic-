@@ -599,61 +599,14 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                     contentPadding = PaddingValues(bottom = 120.dp)
                                 ) {
-                                    val deviceSongCount = allSongs.count { !it.isDemo }
-                                    if (deviceSongCount == 0) {
-                                        item {
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = SurfaceDark2,
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceBorder),
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(14.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.MusicNote,
-                                                        contentDescription = null,
-                                                        tint = BrandGreen,
-                                                        modifier = Modifier.size(28.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "Playing High-Fidelity Showcase",
-                                                            color = TextPrimary,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 14.sp
-                                                        )
-                                                        Text(
-                                                            text = "No audio files found yet. Tap Rescan to scan this device.",
-                                                            color = TextSecondary,
-                                                            fontSize = 12.sp
-                                                        )
-                                                    }
-                                                    Button(
-                                                        onClick = { requestScan() },
-                                                        enabled = !isScanning,
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = BrandGreen,
-                                                            contentColor = PitchBlack
-                                                        ),
-                                                        shape = RoundedCornerShape(20.dp),
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = if (isScanning) "Scanning" else "Rescan",
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 12.sp
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
+                                    // A plain empty state instead of demo tracks: nothing that is not
+                                    // his own music should ever appear in the library.
+                                    if (allSongs.isEmpty()) {
+                                        item { EmptyLibraryState(isScanning = isScanning, onScan = { requestScan() }) }
                                     }
 
-                                    item {
+                                    // No header over an empty list: the empty state says it all.
+                                    if (allSongs.isNotEmpty()) item {
                                         Row(
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1170,3 +1123,48 @@ private fun greetingForHour(hour: Int): String = when (hour) {
 /** Same track saved in several folders: same title, artist and length (to the second). */
 private fun trackKey(s: com.example.data.model.Song): String =
     "${s.title.trim().lowercase()}|${s.artist.trim().lowercase()}|${s.durationMs / 1000}"
+
+/** Shown when the device has no audio files (yet): says so, and offers the scan. */
+@Composable
+private fun EmptyLibraryState(isScanning: Boolean, onScan: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 96.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = SurfaceBorder,
+            modifier = Modifier.size(64.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = if (isScanning) "Scanning your library" else "Your library is empty",
+            color = TextPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (isScanning) "Looking for audio files on this device."
+            else "No audio files were found on this device yet. If your music is in a folder the scanner skips, tap Rescan.",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onScan,
+            enabled = !isScanning,
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = PitchBlack),
+            shape = RoundedCornerShape(22.dp),
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = if (isScanning) "Scanning…" else "Scan now",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
