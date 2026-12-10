@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -180,7 +183,7 @@ internal fun LyricsScreen(
             Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
         }
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Header(song = song, onDismiss = onDismiss)
+            Header(song = song, state = state, onTranslate = onTranslate, onDismiss = onDismiss)
             Spacer(modifier = Modifier.height(12.dp))
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -188,8 +191,8 @@ internal fun LyricsScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(132.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .size(176.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .background(SurfaceDark3),
                     contentAlignment = Alignment.Center
                 ) {
@@ -255,7 +258,6 @@ internal fun LyricsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Actions(
                 state = state,
-                onTranslate = onTranslate,
                 onEdit = onEdit,
                 onWrongSong = onWrongSong,
                 onRetry = onRetry
@@ -266,7 +268,13 @@ internal fun LyricsScreen(
 }
 
 @Composable
-private fun Header(song: Song, onDismiss: () -> Unit) {
+private fun Header(
+    song: Song,
+    state: AutoLyricsUiState,
+    onTranslate: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -281,6 +289,46 @@ private fun Header(song: Song, onDismiss: () -> Unit) {
                 fontSize = 12.sp,
                 maxLines = 1
             )
+        }
+        // The translate action lives up here now: a small translucent pill, out of the reading
+        // column, instead of a full-width button under the lyrics.
+        if (hasText) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x2EFFFFFF))
+                    .clickable(enabled = !state.translating) { onTranslate() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("lyrics_translate_pill")
+            ) {
+                if (state.translating) {
+                    CircularProgressIndicator(
+                        color = TextPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.Translate,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        state.translating -> "بيترجم…"
+                        state.showTranslation -> "اقفل"
+                        else -> "ترجم"
+                    },
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
         }
         IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "اقفل", tint = TextSecondary)
@@ -505,8 +553,19 @@ private fun LyricsList(
     val listState = rememberLazyListState()
 
     LaunchedEffect(activeIndex) {
-        // Keep the current line a couple of rows from the top so the next lines stay visible.
-        if (activeIndex >= 0) listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+        if (activeIndex < 0) return@LaunchedEffect
+        // Only scroll when the current line has left the comfortable band, so the list glides
+        // instead of re-centering on every line and jumping under the reader.
+        val visible = listState.layoutInfo.visibleItemsInfo
+        if (visible.isEmpty()) {
+            listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+            return@LaunchedEffect
+        }
+        val first = visible.first().index
+        val last = visible.last().index
+        if (activeIndex <= first || activeIndex >= last) {
+            listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+        }
     }
 
     LazyColumn(
@@ -515,6 +574,21 @@ private fun LyricsList(
     ) {
         itemsIndexed(lines) { index, line ->
             val isActive = index == activeIndex
+            // Animated so the highlight travels between lines instead of snapping.
+            val emphasis by animateFloatAsState(
+                targetValue = if (isActive) 1f else 0f,
+                animationSpec = tween(durationMillis = 220),
+                label = "line_emphasis"
+            )
+            val lineColor by animateColorAsState(
+                targetValue = when {
+                    isActive -> TextPrimary
+                    activeIndex >= 0 -> TextSecondary
+                    else -> TextPrimary
+                },
+                animationSpec = tween(durationMillis = 220),
+                label = "line_color"
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -527,24 +601,20 @@ private fun LyricsList(
             ) {
                 Text(
                     text = line.text,
-                    color = when {
-                        isActive -> BrandGreen
-                        activeIndex >= 0 -> TextSecondary
-                        else -> TextPrimary
-                    },
-                    fontSize = if (isActive) 19.sp else 16.sp,
-                    lineHeight = if (isActive) 27.sp else 24.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                    color = lineColor,
+                    fontSize = (15f + 6f * emphasis).sp,
+                    lineHeight = (22f + 8f * emphasis).sp,
+                    fontWeight = if (emphasis > 0.5f) FontWeight.ExtraBold else FontWeight.Normal
                 )
                 if (showTranslation) {
                     val translated = translation?.getOrNull(index)
                     if (!translated.isNullOrBlank()) {
                         Text(
                             text = translated,
-                            color = if (isActive) TextPrimary else TextSecondary,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            modifier = Modifier.padding(top = 2.dp)
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(top = 3.dp)
                         )
                     }
                 }
@@ -580,46 +650,11 @@ private fun CenteredNote(title: String, body: String) {
 @Composable
 private fun Actions(
     state: AutoLyricsUiState,
-    onTranslate: () -> Unit,
     onEdit: () -> Unit,
     onWrongSong: () -> Unit,
     onRetry: () -> Unit
 ) {
-    val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (hasText) {
-            Button(
-                onClick = onTranslate,
-                enabled = !state.translating,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BrandGreen,
-                    contentColor = PitchBlack,
-                    disabledContainerColor = BrandGreenContainer,
-                    disabledContentColor = TextSecondary
-                ),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (state.translating) {
-                    CircularProgressIndicator(
-                        color = PitchBlack,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("بيترجم…", fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (state.showTranslation) "اقفل الترجمة" else "ترجم للعامية المصرية",
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
