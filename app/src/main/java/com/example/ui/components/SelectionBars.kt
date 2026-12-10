@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -101,7 +100,6 @@ fun SelectionActionBar(
     onPlayNext: () -> Unit,
     onAddTo: () -> Unit,
     onEdit: () -> Unit,
-    onCover: () -> Unit,
     onShare: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
@@ -121,7 +119,6 @@ fun SelectionActionBar(
         BarAction(Icons.Default.PlaylistPlay, "Next", onPlayNext)
         BarAction(Icons.Default.PlaylistAdd, "Add", onAddTo)
         BarAction(Icons.Default.Edit, "Edit", onEdit)
-        BarAction(Icons.Default.Image, "Cover", onCover)
         BarAction(Icons.Default.Share, "Share", onShare)
         BarAction(Icons.Default.VisibilityOff, "Hide", onHide)
         BarAction(Icons.Default.Delete, "Delete", onDelete, tint = Color(0xFFFF6B6B))
@@ -135,10 +132,10 @@ private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit, tin
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 3.dp, vertical = 4.dp)
+            .padding(horizontal = 5.dp, vertical = 4.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+        Text(label, color = TextSecondary, fontSize = 11.sp)
     }
 }
