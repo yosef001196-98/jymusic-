@@ -66,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,8 @@ import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.EditTrackTagsDialog
 import com.example.ui.components.EqualizerDialog
 import com.example.ui.components.MiniPlayer
+import com.example.ui.components.SelectionActionBar
+import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.NewPlaylistCard
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.PlaybackSpeedBottomSheet
@@ -215,6 +218,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     }
 
     val appContext = LocalContext.current
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     val askedOnce = rememberSaveable { mutableStateOf(false) }
 
     fun audioPermission(): String =
@@ -275,11 +279,12 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     }
 
     val likedSongs = remember(allSongs) { allSongs.filter { it.isLiked } }
+    val likedKeys = remember(likedSongs) { likedSongs.map { trackKey(it) }.toSet() }
     // The player keeps its own copy of the current song, so take the like flag from the live library.
     val livePlayerState = remember(playerState, likedSongs) {
         val cur = playerState.currentSong
         if (cur == null) playerState
-        else playerState.copy(currentSong = cur.copy(isLiked = likedSongs.any { it.id == cur.id }))
+        else playerState.copy(currentSong = cur.copy(isLiked = trackKey(cur) in likedKeys))
     }
     val recentlyPlayedSongs = remember(allSongs) {
         allSongs.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }.take(25)
@@ -318,7 +323,20 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
 
         Scaffold(
             containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 96.dp)
+                ) { data ->
+                    androidx.compose.material3.Snackbar(
+                        snackbarData = data,
+                        containerColor = SurfaceDark3,
+                        contentColor = Color.White,
+                        actionColor = BrandGreen,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                    )
+                }
+            },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -501,6 +519,7 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .padding(top = if (isSelecting) 54.dp else 0.dp)
             ) {
                 // If Detail View open (e.g. Playlist, Folder, Artist, Album)
                 if (detailView != null) {
@@ -775,16 +794,54 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
                     }
                 }
 
-                // Floating Multi-Selection Bar
-                SelectionBottomBar(
-                    selectedCount = selectedSongIds.size,
-                    onAddToPlaylist = { viewModel.showPlaylistPicker.value = true },
-                    onCancel = { viewModel.cancelSelection() },
-                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 70.dp)
-                )
+                // Multi-select: header on top, action bar at the bottom.
+                if (isSelecting) {
+                    val visibleSongs = remember(detailView, allSongs, likedSongs) {
+                        when (val dv = detailView) {
+                            is DetailView.PlaylistView ->
+                                if (dv.playlistId == null && dv.title == "Liked Songs") likedSongs else dv.songs
+                            is DetailView.ArtistView -> dv.songs
+                            is DetailView.AlbumView -> dv.songs
+                            is DetailView.FolderView -> dv.songs
+                            else -> allSongs
+                        }
+                    }
+                    val visibleIds = visibleSongs.map { it.id }
+                    SelectionTopBar(
+                        selectedCount = selectedSongIds.size,
+                        allSelected = visibleIds.isNotEmpty() && selectedSongIds.containsAll(visibleIds),
+                        onSelectAll = {
+                            if (visibleIds.isNotEmpty() && selectedSongIds.containsAll(visibleIds))
+                                viewModel.selectAll(emptyList())
+                            else viewModel.selectAll(visibleIds)
+                        },
+                        onClose = { viewModel.cancelSelection() },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                    SelectionActionBar(
+                        onAddTo = { viewModel.showPlaylistPicker.value = true },
+                        onPlayNext = { viewModel.playNextSelected() },
+                        onShare = {
+                            val uris = ArrayList<android.net.Uri>(
+                                viewModel.selectedSongList().map { android.net.Uri.parse(it.uriString) }
+                            )
+                            if (uris.isNotEmpty()) {
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+                                    type = "audio/*"
+                                    putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
+                                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                appContext.startActivity(android.content.Intent.createChooser(send, "Share songs"))
+                            }
+                        },
+                        onHide = { viewModel.hideSelected() },
+                        onDelete = { showBulkDeleteConfirm = true },
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    )
+                }
 
                 // Elegant Floating Mini Player above bottom edge
-                if (playerState.currentSong != null && !isNowPlayingExpanded) {
+                if (playerState.currentSong != null && !isNowPlayingExpanded && !isSelecting) {
                     MiniPlayer(
                         playerState = playerState,
                         onExpand = { viewModel.setNowPlayingExpanded(true) },
@@ -947,6 +1004,26 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
             }
         }
 
+        if (showBulkDeleteConfirm) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirm = false },
+                containerColor = SurfaceDark3,
+                title = { Text("Delete ${selectedSongIds.size} songs?", color = TextPrimary) },
+                text = { Text("The files are removed from your phone. This cannot be undone.", color = TextSecondary) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        showBulkDeleteConfirm = false
+                        viewModel.requestDeleteSelected()
+                    }) { Text("Delete", color = Color(0xFFFF6B6B)) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showBulkDeleteConfirm = false }) {
+                        Text("Cancel", color = TextPrimary)
+                    }
+                }
+            )
+        }
+
         // Create Playlist Dialog (Starts EMPTY, fixing playlist bug!)
         if (showNewPlaylist) {
             CreatePlaylistDialog(
@@ -1059,3 +1136,8 @@ private fun greetingForHour(hour: Int): String = when (hour) {
     // Late night keeps "good evening": "good night" reads as a goodbye.
     else -> "Good evening"
 }
+
+
+/** Same track saved in several folders: same title, artist and length (to the second). */
+private fun trackKey(s: com.example.data.model.Song): String =
+    "${s.title.trim().lowercase()}|${s.artist.trim().lowercase()}|${s.durationMs / 1000}"
