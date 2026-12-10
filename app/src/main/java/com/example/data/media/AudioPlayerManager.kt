@@ -176,6 +176,18 @@ class AudioPlayerManager(
         getService()?.playNextInQueue(song)
     }
 
+    fun removeFromQueue(index: Int) {
+        getService()?.removeFromQueue(index)
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        getService()?.moveInQueue(from, to)
+    }
+
+    fun removeSongFromQueue(songId: String) {
+        getService()?.removeSongFromQueue(songId)
+    }
+
     fun setSleepTimer(minutes: Int) {
         getService()?.setSleepTimer(minutes)
     }
