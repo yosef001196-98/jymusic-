@@ -143,19 +143,6 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val isScanning by viewModel.isScanning.collectAsState()
     val hiddenCount by viewModel.hiddenCount.collectAsState()
 
-    // One-time hint so the long-press actions are discoverable, then never again.
-    val hintPrefs = remember {
-        appContext.getSharedPreferences("jym_hints", android.content.Context.MODE_PRIVATE)
-    }
-    var showLongPressHint by remember {
-        mutableStateOf(!hintPrefs.getBoolean("longpress_seen", false))
-    }
-    LaunchedEffect(isSelecting) {
-        if (isSelecting && showLongPressHint) {
-            hintPrefs.edit().putBoolean("longpress_seen", true).apply()
-            showLongPressHint = false
-        }
-    }
     val playlistsWithArt by viewModel.playlistsWithArt.collectAsState()
     val customPlaylists by viewModel.customPlaylists.collectAsState()
     val userPrefs by viewModel.userPreferences.collectAsState()
@@ -238,6 +225,20 @@ fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     }
 
     val appContext = LocalContext.current
+
+    // One-time hint so the long-press actions are discoverable, then never again.
+    val hintPrefs = remember {
+        appContext.getSharedPreferences("jym_hints", android.content.Context.MODE_PRIVATE)
+    }
+    var showLongPressHint by remember {
+        mutableStateOf(!hintPrefs.getBoolean("longpress_seen", false))
+    }
+    LaunchedEffect(isSelecting) {
+        if (isSelecting && showLongPressHint) {
+            hintPrefs.edit().putBoolean("longpress_seen", true).apply()
+            showLongPressHint = false
+        }
+    }
     // One short tick per action: enough to feel the mode change, never a delay.
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hapticTick = {
