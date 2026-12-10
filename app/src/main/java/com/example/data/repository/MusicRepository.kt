@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.example.data.local.AppDatabase
@@ -14,6 +15,8 @@ import com.example.data.media.AudioScanner
 import com.example.data.model.Song
 import com.example.data.model.SongFolder
 import com.example.data.model.UserPreferences
+import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -208,6 +211,40 @@ class MusicRepository(
         songMetaDao.updateMetadata(songId, newTitle.trim(), newArtist.trim())
     }
 
+    /** Writes a cropped square cover into the app's own storage and returns its file:// uri. */
+    suspend fun saveCoverImage(songId: String, square: Bitmap): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = File(context.filesDir, COVERS_DIR).apply { mkdirs() }
+            val file = File(dir, "cover_${songId.hashCode()}_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(file).use { out -> square.compress(Bitmap.CompressFormat.JPEG, 88, out) }
+            Uri.fromFile(file).toString()
+        }.getOrNull()
+    }
+
+    /** Points a song at a picked cover. Any earlier picked cover file is removed. */
+    suspend fun setSongArtOverride(songId: String, coverUri: String) = withContext(Dispatchers.IO) {
+        val previous = songMetaDao.getSongById(songId)?.artOverride
+        songMetaDao.updateArtOverride(songId, coverUri)
+        if (previous != null && previous != coverUri) deleteCoverFile(previous)
+    }
+
+    /** Drops the picked cover so the song shows its album art again. */
+    suspend fun clearSongArtOverride(songId: String) = withContext(Dispatchers.IO) {
+        val previous = songMetaDao.getSongById(songId)?.artOverride
+        songMetaDao.updateArtOverride(songId, null)
+        if (previous != null) deleteCoverFile(previous)
+    }
+
+    // Only files this app wrote into its own covers folder are ever deleted.
+    private fun deleteCoverFile(uri: String) {
+        runCatching {
+            val path = Uri.parse(uri).path ?: return
+            val covers = File(context.filesDir, COVERS_DIR)
+            val file = File(path)
+            if (file.parentFile?.absolutePath == covers.absolutePath) file.delete()
+        }
+    }
+
     suspend fun createPlaylist(name: String, initialSongIds: List<String> = emptyList()): Long =
         withContext(Dispatchers.IO) {
             val pl = PlaylistEntity(name = name.trim())
@@ -347,6 +384,7 @@ class MusicRepository(
                     durationMs = song.durationMs,
                     uriString = song.uriString,
                     albumArtUri = song.albumArtUri,
+                    artOverride = song.artOverride,
                     folderName = song.folderName,
                     folderPath = song.folderPath,
                     isDemo = song.isDemo
@@ -356,7 +394,12 @@ class MusicRepository(
     }
 }
 
-/** One place that turns a stored row back into a playable song. */
+/**
+ * One place that turns a stored row back into a playable song.
+ *
+ * A picked cover wins over the scanned album art here and only here, so the list, the mini player,
+ * Now Playing, the queue, the widget and the selection rows all show it without knowing it exists.
+ */
 private fun SongMetaEntity.toSong(): Song = Song(
     id = songId,
     title = title,
@@ -364,7 +407,8 @@ private fun SongMetaEntity.toSong(): Song = Song(
     album = album,
     durationMs = durationMs,
     uriString = uriString,
-    albumArtUri = albumArtUri,
+    albumArtUri = artOverride ?: albumArtUri,
+    artOverride = artOverride,
     folderName = folderName,
     folderPath = folderPath,
     playCount = playCount,
@@ -373,6 +417,8 @@ private fun SongMetaEntity.toSong(): Song = Song(
     lyrics = lyrics,
     isDemo = isDemo
 )
+
+private const val COVERS_DIR = "covers"
 
 private fun trackKey(title: String, artist: String, durationMs: Long): String =
     "${title.trim().lowercase()}|${artist.trim().lowercase()}|${durationMs / 1000}"
