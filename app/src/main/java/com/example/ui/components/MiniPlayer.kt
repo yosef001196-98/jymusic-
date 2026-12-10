@@ -57,12 +57,13 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     onNext: (() -> Unit)? = null,
     onPrevious: (() -> Unit)? = null,
-    // Frosted variant: the bar lets what is behind it through instead of sitting on a solid card.
-    translucent: Boolean = false,
-    // Which parts of the bar are shown. Every default keeps the bar exactly as it is today.
+    // Frosted bar: what is behind it shows through instead of a solid card. Ships on.
+    translucent: Boolean = true,
+    // Which parts of the bar are shown. These defaults are the bar the app ships:
+    // artwork, title, artist, play/pause and the thin progress line, no next button.
     showArt: Boolean = true,
     showArtist: Boolean = true,
-    showNextButton: Boolean = true,
+    showNextButton: Boolean = false,
     showProgress: Boolean = true,
     // The minimum: one pill, play/pause on the left, the title beside it, nothing else.
     minimal: Boolean = false
