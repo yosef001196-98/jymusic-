@@ -499,6 +499,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun clearProfilePhoto() {
+        viewModelScope.launch {
+            repository.clearProfileAvatar()
+            _toastMessage.emit("Profile photo removed")
+        }
+    }
+
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.setThemeMode(mode)
