@@ -25,11 +25,9 @@ data class AutoLyricsUiState(
     val showTranslation: Boolean = false,
     val translationMessage: String? = null,
     val message: String? = null,
-    val needsKey: Boolean = false,
     val showSearch: Boolean = false,
     val searchTitle: String = "",
-    val searchArtist: String = "",
-    val translationEngine: String = ""
+    val searchArtist: String = ""
 ) {
     val hasManual: Boolean get() = !manualLyrics.isNullOrBlank()
 }
@@ -52,8 +50,7 @@ class AutoLyricsViewModel(
         AutoLyricsUiState(
             manualLyrics = initialManualLyrics,
             searchTitle = song.title,
-            searchArtist = song.artist,
-            translationEngine = repository.groqModel
+            searchArtist = song.artist
         )
     )
     val state: StateFlow<AutoLyricsUiState> = _state.asStateFlow()
@@ -87,8 +84,7 @@ class AutoLyricsViewModel(
                 current.copy(
                     loading = false,
                     auto = result,
-                    message = result.message,
-                    needsKey = false
+                    message = result.message
                 )
             }
         }
@@ -125,17 +121,8 @@ class AutoLyricsViewModel(
             _state.update { it.copy(translationMessage = "مفيش كلام أترجمه") }
             return
         }
-        if (!repository.hasGroqKey()) {
-            _state.update {
-                it.copy(
-                    needsKey = true,
-                    translationMessage = "الترجمة محتاجة مفتاح Groq مجاني، حطه تحت"
-                )
-            }
-            return
-        }
 
-        _state.update { it.copy(translating = true, translationMessage = null, needsKey = false) }
+        _state.update { it.copy(translating = true, translationMessage = null) }
         viewModelScope.launch {
             val auto = _state.value.auto
             val result = if (auto != null && _state.value.manualLyrics.isNullOrBlank()) {
@@ -149,8 +136,7 @@ class AutoLyricsViewModel(
                     translating = false,
                     translation = result.lines.takeIf { translated -> translated.isNotEmpty() },
                     showTranslation = result.lines.isNotEmpty(),
-                    translationMessage = result.message,
-                    needsKey = !result.ok && !repository.hasGroqKey()
+                    translationMessage = result.message
                 )
             }
         }
@@ -162,18 +148,6 @@ class AutoLyricsViewModel(
             translate()
         } else {
             _state.update { it.copy(showTranslation = !it.showTranslation) }
-        }
-    }
-
-    fun saveGroqKey(key: String, model: String) {
-        repository.groqApiKey = key
-        if (model.isNotBlank()) repository.groqModel = model
-        _state.update {
-            it.copy(
-                needsKey = false,
-                translationMessage = "اتحفظ المفتاح",
-                translationEngine = repository.groqModel
-            )
         }
     }
 

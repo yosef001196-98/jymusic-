@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
@@ -51,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +98,6 @@ fun AutoLyricsDialog(
     )
     val state by viewModel.state.collectAsState()
     var showEditor by remember { mutableStateOf(false) }
-    var showKeyPanel by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -137,17 +134,6 @@ fun AutoLyricsDialog(
                     }
                 }
 
-                if (showKeyPanel || state.needsKey) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    KeyPanel(
-                        currentModel = state.translationEngine,
-                        onSave = { key, model ->
-                            viewModel.saveGroqKey(key, model)
-                            showKeyPanel = false
-                        }
-                    )
-                }
-
                 state.message?.let { message ->
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -175,8 +161,7 @@ fun AutoLyricsDialog(
                     onTranslate = viewModel::toggleTranslation,
                     onEdit = { showEditor = true },
                     onWrongSong = viewModel::showSearchFields,
-                    onRetry = { viewModel.refresh(force = true) },
-                    onKey = { showKeyPanel = !showKeyPanel }
+                    onRetry = { viewModel.refresh(force = true) }
                 )
             }
         }
@@ -499,81 +484,12 @@ private fun CenteredNote(title: String, body: String) {
 }
 
 @Composable
-private fun KeyPanel(currentModel: String, onSave: (String, String) -> Unit) {
-    var key by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf(currentModel) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceDark3)
-            .padding(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Key, contentDescription = null, tint = BrandGreen, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "مفتاح Groq (مجاني)",
-                color = TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "هاته من console.groq.com/keys والصقه هنا. بيتخزن على تليفونك بس، " +
-                "ومش بيتبعت لحاجة غير Groq.",
-            color = TextSecondary,
-            fontSize = 11.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
-            value = key,
-            onValueChange = { key = it },
-            singleLine = true,
-            label = { Text("المفتاح", fontSize = 11.sp) },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = fieldColors()
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedTextField(
-            value = model,
-            onValueChange = { model = it },
-            singleLine = true,
-            label = { Text("الموديل", fontSize = 11.sp) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = fieldColors()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Button(
-            onClick = { onSave(key.trim(), model.trim()) },
-            enabled = key.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = BrandGreen,
-                contentColor = PitchBlack,
-                disabledContainerColor = BrandGreenContainer,
-                disabledContentColor = TextSecondary
-            ),
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("احفظ المفتاح", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
 private fun Actions(
     state: AutoLyricsUiState,
     onTranslate: () -> Unit,
     onEdit: () -> Unit,
     onWrongSong: () -> Unit,
-    onRetry: () -> Unit,
-    onKey: () -> Unit
+    onRetry: () -> Unit
 ) {
     val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -627,9 +543,6 @@ private fun Actions(
             }
             TextButton(onClick = onWrongSong) {
                 Text("مش دي الأغنية؟", color = TextSecondary, fontSize = 12.sp)
-            }
-            TextButton(onClick = onKey) {
-                Icon(Icons.Default.Key, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
             }
         }
     }

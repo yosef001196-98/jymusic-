@@ -24,16 +24,12 @@ class AutoLyricsRepository(context: Context) {
 
     companion object {
         private const val TAG = "AutoLyricsRepository"
-        private const val PREFS = "jy_auto_lyrics_prefs"
-        private const val KEY_GROQ = "groq_api_key"
-        private const val KEY_MODEL = "groq_model"
         private const val NOT_FOUND_TTL_MS = 3L * 24 * 60 * 60 * 1000
         private const val TARGET_LANGUAGE = "ar-EG"
     }
 
     private val appContext = context.applicationContext
     private val dao = AppDatabase.getDatabase(appContext).autoLyricsDao()
-    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -45,29 +41,11 @@ class AutoLyricsRepository(context: Context) {
 
     // ------------------------------------------------------------------ settings
 
-    var groqApiKey: String
-        get() = prefs.getString(KEY_GROQ, "").orEmpty()
-        set(value) {
-            prefs.edit().putString(KEY_GROQ, value.trim()).apply()
-        }
-
-    var groqModel: String
-        get() = prefs.getString(KEY_MODEL, GroqTranslator.DEFAULT_MODEL)
-            ?.takeIf { it.isNotBlank() }
-            ?: GroqTranslator.DEFAULT_MODEL
-        set(value) {
-            val clean = value.trim().ifBlank { GroqTranslator.DEFAULT_MODEL }
-            prefs.edit().putString(KEY_MODEL, clean).apply()
-        }
-
-    fun hasGroqKey(): Boolean = groqApiKey.isNotBlank()
-
-    /** The swappable translation piece. Today Groq; swap this one line for another engine. */
-    private fun translator(): LyricsTranslator {
-        val key = groqApiKey
-        return if (key.isBlank()) DisabledTranslator
-        else GroqTranslator(http, key, groqModel)
-    }
+    /**
+     * The swappable translation piece. Today the app's Apps Script proxy, which holds
+     * the model key on the server side, so nothing secret lives in the APK.
+     */
+    private fun translator(): LyricsTranslator = ProxyTranslator(http)
 
     // ------------------------------------------------------------------ lookup
 
@@ -155,13 +133,6 @@ class AutoLyricsRepository(context: Context) {
     ): TranslationResult = withContext(Dispatchers.IO) {
         if (lines.isEmpty()) return@withContext TranslationResult(emptyList(), false, "مفيش كلام أترجمه")
         val engine = translator()
-        if (engine is DisabledTranslator) {
-            return@withContext TranslationResult(
-                emptyList(),
-                false,
-                "الترجمة محتاجة مفتاح Groq — هاته من console.groq.com/keys وحطه هنا"
-            )
-        }
 
         val cached = readCachedTranslation(song.id, auto, engine, lines.size)
         if (cached != null) return@withContext TranslationResult(cached, true, null)
@@ -183,15 +154,7 @@ class AutoLyricsRepository(context: Context) {
     /** Translates lines that are not stored lyrics (text the user typed), with no cache. */
     suspend fun translatePlain(lines: List<String>): TranslationResult = withContext(Dispatchers.IO) {
         if (lines.isEmpty()) return@withContext TranslationResult(emptyList(), false, "مفيش كلام أترجمه")
-        val engine = translator()
-        if (engine is DisabledTranslator) {
-            return@withContext TranslationResult(
-                emptyList(),
-                false,
-                "الترجمة محتاجة مفتاح Groq — هاته من console.groq.com/keys وحطه هنا"
-            )
-        }
-        engine.translate(lines, TARGET_LANGUAGE)
+        translator().translate(lines, TARGET_LANGUAGE)
     }
 
     private suspend fun readCachedTranslation(

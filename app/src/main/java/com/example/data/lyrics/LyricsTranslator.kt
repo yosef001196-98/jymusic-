@@ -4,7 +4,7 @@ package com.example.data.lyrics
  * The one place where lyrics are translated.
  *
  * Everything else in the app talks to this interface only, so the translation
- * engine can be swapped (Groq today, Gemini or DeepSeek tomorrow) or switched off
+ * engine can be swapped (the Apps Script proxy today, an on-device model tomorrow)
  * without touching the screen or the repository.
  */
 interface LyricsTranslator {
@@ -32,11 +32,3 @@ data class TranslationResult(
     val ok: Boolean = false,
     val message: String? = null
 )
-
-/** Translation is turned off. Keeps the interface satisfied when the user switches it off. */
-object DisabledTranslator : LyricsTranslator {
-    override val id = "off"
-    override val displayName = "مقفول"
-    override suspend fun translate(lines: List<String>, targetLanguage: String) =
-        TranslationResult(emptyList(), false, "الترجمة مقفولة من الإعدادات")
-}
