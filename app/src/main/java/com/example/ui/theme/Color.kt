@@ -3,19 +3,19 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // JY Music Signature Palette (Pitch Dark & Vibrant Spotify Green)
-val BrandGreen = Color(0xFF1ED760)
-val BrandGreenGlow = Color(0x331ED760)
-val BrandGreenDark = Color(0xFF169C46)
-val BrandGreenContainer = Color(0xFF0D381B)
+val BrandGreen = Color(0xFF34D175)
+val BrandGreenGlow = Color(0x3334D175)
+val BrandGreenDark = Color(0xFF2A9F5C)
+val BrandGreenContainer = Color(0xFF123A24)
 
 val PitchBlack = Color(0xFF000000)
-val SurfaceDark1 = Color(0xFF121212)
-val SurfaceDark2 = Color(0xFF1C1C1C)
-val SurfaceDark3 = Color(0xFF282828)
+val SurfaceDark1 = Color(0xFF141414)
+val SurfaceDark2 = Color(0xFF1E1E1E)
+val SurfaceDark3 = Color(0xFF2A2A2A)
 val SurfaceBorder = Color(0x1AFFFFFF)
 
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFA0A0A0)
+val TextPrimary = Color(0xFFF2F2F2)
+val TextSecondary = Color(0xFFA8A8A8)
 val TextTertiary = Color(0xFF707070)
 
 val ErrorRed = Color(0xFFFF5252)
