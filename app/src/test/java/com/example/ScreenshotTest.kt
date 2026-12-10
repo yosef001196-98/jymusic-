@@ -225,7 +225,14 @@ class ScreenshotTest {
     // ---------------------------------------------------------------- mini player variants
 
     @Composable
-    private fun MiniPlayerSample(translucent: Boolean) {
+    private fun MiniPlayerSample(
+        translucent: Boolean,
+        showArt: Boolean = true,
+        showArtist: Boolean = true,
+        showNextButton: Boolean = true,
+        showProgress: Boolean = true,
+        minimal: Boolean = false
+    ) {
         val palette = LocalJyPalette.current
         // The wash is bright where the bar sits, so a translucent bar actually shows it through:
         // over plain black a frosted bar looks identical to a solid one.
@@ -262,6 +269,11 @@ class ScreenshotTest {
                 ),
                 onExpand = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
                 translucent = translucent,
+                showArt = showArt,
+                showArtist = showArtist,
+                showNextButton = showNextButton,
+                showProgress = showProgress,
+                minimal = minimal,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
             )
         }
@@ -275,6 +287,33 @@ class ScreenshotTest {
     @Test
     fun miniFrosted() = shoot("mini_frosted") {
         CompositionLocalProvider(LocalJyPalette provides greenTheme) { MiniPlayerSample(translucent = true) }
+    }
+
+    // Progressively cleaner frosted bars: each one takes one more thing away.
+    @Test
+    fun miniCleanA() = shoot("mini_clean_a") {
+        CompositionLocalProvider(LocalJyPalette provides greenTheme) {
+            MiniPlayerSample(translucent = true, showNextButton = false)
+        }
+    }
+
+    @Test
+    fun miniCleanB() = shoot("mini_clean_b") {
+        CompositionLocalProvider(LocalJyPalette provides greenTheme) {
+            MiniPlayerSample(
+                translucent = true,
+                showNextButton = false,
+                showArt = false,
+                showArtist = false
+            )
+        }
+    }
+
+    @Test
+    fun miniCleanC() = shoot("mini_clean_c") {
+        CompositionLocalProvider(LocalJyPalette provides greenTheme) {
+            MiniPlayerSample(translucent = true, minimal = true)
+        }
     }
 
     // ---------------------------------------------------------------- existing shots
