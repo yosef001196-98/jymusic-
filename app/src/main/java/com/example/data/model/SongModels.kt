@@ -64,7 +64,7 @@ data class UserPreferences(
     val themeMode: String = "DARK", // DARK, LIGHT, SYSTEM
     val ignoreShortTracks: Boolean = true, // ignore < 30s
     val pauseOnDisconnect: Boolean = true,
-    val profileName: String = "JY Listener",
+    val profileName: String = "",
     val profileAvatarUri: String? = null,
     // Playback settings, so they survive closing the app
     val equalizerBass: Int = 0,
