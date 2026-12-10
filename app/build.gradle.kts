@@ -16,8 +16,13 @@ android {
     applicationId = "com.aistudio.jymusic.mzkq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    // The in-app updater compares the published release's versionCode with this one, so both
+    // numbers have to move together for every build that is published.
+    versionCode = 2
+    versionName = "1.1"
+
+    // The only place the updater's repo is written down: owner/repo.
+    buildConfigField("String", "GITHUB_REPO", "\"yosef001196-98/jymusic-\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

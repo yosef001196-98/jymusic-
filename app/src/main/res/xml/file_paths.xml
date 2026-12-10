@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folder shared with the package installer: the APK the updater downloaded.
+     Nothing else in the app is exposed through the FileProvider. -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

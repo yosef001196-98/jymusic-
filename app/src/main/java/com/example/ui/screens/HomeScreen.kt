@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,6 +107,7 @@ import com.example.ui.components.SleepTimerDialog
 import com.example.ui.components.SongInfoDialog
 import com.example.ui.components.SongItemRow
 import com.example.ui.components.SongOptionsBottomSheet
+import com.example.ui.components.UpdateSheet
 import com.example.ui.theme.BrandGreen
 import com.example.ui.theme.BrandGreenGlow
 import com.example.ui.theme.PitchBlack
@@ -117,6 +119,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.DetailView
 import com.example.ui.viewmodel.MusicTab
 import com.example.ui.viewmodel.MusicViewModel
+import com.example.ui.viewmodel.UpdateViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -125,7 +128,7 @@ import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(viewModel: MusicViewModel) {
+fun HomeScreen(viewModel: MusicViewModel, updateViewModel: UpdateViewModel) {
     val playerState by viewModel.playerState.collectAsState()
     val allSongs by viewModel.allSongs.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
@@ -142,6 +145,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val detailView by viewModel.detailView.collectAsState()
     val isNowPlayingExpanded by viewModel.isNowPlayingExpanded.collectAsState()
     val isSettingsOpen by viewModel.isSettingsOpen.collectAsState()
+    val updateState by updateViewModel.state.collectAsState()
 
     val showEqualizer by viewModel.showEqualizerDialog.collectAsState()
     val showSleepTimer by viewModel.showSleepTimerDialog.collectAsState()
@@ -175,6 +179,12 @@ fun HomeScreen(viewModel: MusicViewModel) {
         viewModel.toastMessage.collectLatest { msg ->
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    // One quiet check per launch. A newer build opens the update sheet; a failed check stays
+    // silent so starting the app never shows a network error.
+    LaunchedEffect(Unit) {
+        updateViewModel.checkOnLaunch()
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -316,7 +326,10 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
                             // A greeting instead of the app name: the launcher and about info keep it.
                             Text(
                                 text = timeOfDayGreeting(),
@@ -381,6 +394,33 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                     tint = BrandGreen,
                                     modifier = Modifier.size(24.dp)
                                 )
+                            }
+
+                            // Check for updates. The green dot is the only hint that one exists;
+                            // the sheet itself opens when the check comes back.
+                            IconButton(
+                                onClick = { updateViewModel.checkManually() },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("top_update_btn")
+                            ) {
+                                Box {
+                                    Icon(
+                                        imageVector = Icons.Default.SystemUpdate,
+                                        contentDescription = "Check for updates",
+                                        tint = if (updateState.hasUpdate) BrandGreen else TextPrimary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    if (updateState.hasUpdate) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(BrandGreen)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -935,6 +975,18 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onPlaylistSelected = { plId, plName ->
                     viewModel.addSongsToPlaylist(plId, plName, targetIds)
                 }
+            )
+        }
+
+        // In-app update: the APK is downloaded here, then handed to Android's own installer.
+        if (updateState.sheetVisible) {
+            UpdateSheet(
+                state = updateState,
+                onDownload = { updateViewModel.download() },
+                onCancelDownload = { updateViewModel.cancelDownload() },
+                onInstall = { updateViewModel.install() },
+                onRetry = { updateViewModel.retry() },
+                onDismiss = { updateViewModel.closeSheet() }
             )
         }
     }
