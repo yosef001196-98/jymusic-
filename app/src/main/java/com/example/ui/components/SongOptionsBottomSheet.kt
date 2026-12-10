@@ -405,6 +405,8 @@ fun DeleteConfirmationDialog(
 fun EditTrackTagsDialog(
     song: Song,
     onDismiss: () -> Unit,
+    onChangeCover: () -> Unit = {},
+    onResetCover: () -> Unit = {},
     onSave: (newTitle: String, newArtist: String) -> Unit
 ) {
     var title by remember { mutableStateOf(song.title) }
@@ -419,12 +421,54 @@ fun EditTrackTagsDialog(
         ) {
             Column(modifier = Modifier.padding(22.dp)) {
                 Text(
-                    text = "Edit Track Tags",
+                    text = "Edit track",
                     color = TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    modifier = Modifier.padding(bottom = 14.dp)
                 )
+
+                // Cover sits first: it is the part people most often want to change.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceDark3),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!song.albumArtUri.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = song.albumArtUri,
+                                contentDescription = "Cover",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = TextSecondary)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "Cover", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (song.artOverride != null) "Your picture" else "Album art",
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    TextButton(onClick = onChangeCover) {
+                        Text("Change", color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (song.artOverride != null) {
+                        TextButton(onClick = onResetCover) {
+                            Text("Reset", color = TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                }
 
                 Text(text = "Title", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
