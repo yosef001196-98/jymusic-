@@ -18,8 +18,8 @@ android {
     targetSdk = 36
     // The in-app updater compares the published release's versionCode with this one, so both
     // numbers have to move together for every build that is published.
-    versionCode = 4
-    versionName = "1.3"
+    versionCode = 5
+    versionName = "1.4"
 
     // The only place the updater's repo is written down: owner/repo.
     buildConfigField("String", "GITHUB_REPO", "\"yosef001196-98/jymusic-\"")
