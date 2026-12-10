@@ -26,6 +26,8 @@ data class SongMetaEntity(
     val lastPlayed: Long = 0L,
     val isLiked: Boolean = false,
     val lyrics: String? = null,
+    // A cover the user picked, stored as a file:// uri in the app's own folder. Null means album art.
+    val artOverride: String? = null,
     val isDemo: Boolean = false
 )
 
