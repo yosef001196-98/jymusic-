@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.media.PlayerState
-import com.example.ui.theme.JYColor
+import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.JYRadius
 import com.example.ui.theme.JYSize
 import com.example.ui.theme.JYSpace
@@ -56,8 +56,11 @@ fun MiniPlayer(
     onTogglePlay: () -> Unit,
     modifier: Modifier = Modifier,
     onNext: (() -> Unit)? = null,
-    onPrevious: (() -> Unit)? = null
+    onPrevious: (() -> Unit)? = null,
+    // Frosted variant: the bar lets what is behind it through instead of sitting on a solid card.
+    translucent: Boolean = false
 ) {
+    val palette = LocalJyPalette.current
     val song = playerState.currentSong ?: return
 
     val progress = if (playerState.durationMs > 0) {
@@ -75,8 +78,8 @@ fun MiniPlayer(
             .padding(horizontal = JYSpace.s, vertical = JYSpace.xs)
             .graphicsLayer { translationY = dragY }
             .clip(RoundedCornerShape(JYRadius.mini))
-            .background(JYColor.SurfaceHigh)
-            .border(1.dp, JYColor.Hairline, RoundedCornerShape(JYRadius.mini))
+            .background(if (translucent) palette.surfaceHigh.copy(alpha = 0.72f) else palette.surfaceHigh)
+            .border(1.dp, palette.hairline, RoundedCornerShape(JYRadius.mini))
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -122,7 +125,7 @@ fun MiniPlayer(
                 modifier = Modifier
                     .size(JYSize.miniArt)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(JYColor.SurfaceHighest),
+                    .background(palette.surfaceHighest),
                 contentAlignment = Alignment.Center
             ) {
                 if (!song.albumArtUri.isNullOrEmpty()) {
@@ -136,7 +139,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = JYIcons.MusicNote,
                         contentDescription = null,
-                        tint = JYColor.TextTertiary,
+                        tint = palette.textTertiary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -147,7 +150,7 @@ fun MiniPlayer(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    color = JYColor.TextPrimary,
+                    color = palette.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                     maxLines = 1,
@@ -155,7 +158,7 @@ fun MiniPlayer(
                 )
                 Text(
                     text = song.artist,
-                    color = JYColor.TextSecondary,
+                    color = palette.textSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -172,7 +175,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = JYIcons.Next,
                         contentDescription = "Next track",
-                        tint = JYColor.TextPrimary,
+                        tint = palette.textPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -188,7 +191,7 @@ fun MiniPlayer(
             ) {
                 if (playerState.isBuffering) {
                     CircularProgressIndicator(
-                        color = JYColor.Accent,
+                        color = palette.accent,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(22.dp)
                     )
@@ -196,7 +199,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = if (playerState.isPlaying) JYIcons.Pause else JYIcons.Play,
                         contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                        tint = JYColor.TextPrimary,
+                        tint = palette.textPrimary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -208,13 +211,13 @@ fun MiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(JYSize.miniProgressHeight)
-                .background(JYColor.TrackInactive)
+                .background(palette.trackInactive)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(progress)
                     .fillMaxHeight()
-                    .background(JYColor.Accent)
+                    .background(palette.accent)
             )
         }
     }
