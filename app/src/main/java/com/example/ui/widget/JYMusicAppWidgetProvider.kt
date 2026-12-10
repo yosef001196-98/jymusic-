@@ -109,7 +109,7 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
                                     appWidgetManager.updateAppWidget(appWidgetId, views)
                                 }
                             },
-                            onError = { _, _ -> }
+                            onError = { }
                         )
                         .build()
                 )
