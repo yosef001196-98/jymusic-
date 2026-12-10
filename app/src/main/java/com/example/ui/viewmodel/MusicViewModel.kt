@@ -51,6 +51,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val playerState: StateFlow<PlayerState> = playerManager.playerState
     val allSongs: StateFlow<List<Song>> = repository.allSongs
     val isScanning: StateFlow<Boolean> = repository.isScanning
+    val hiddenCount: StateFlow<Int> = repository.hiddenCount
     val songFolders: StateFlow<List<SongFolder>> = repository.songFolders
     val userPreferences: StateFlow<UserPreferences> = repository.userPreferences
 
@@ -74,9 +75,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isNowPlayingExpanded = MutableStateFlow(false)
     val isNowPlayingExpanded: StateFlow<Boolean> = _isNowPlayingExpanded.asStateFlow()
-
-    private val _isSettingsOpen = MutableStateFlow(false)
-    val isSettingsOpen: StateFlow<Boolean> = _isSettingsOpen.asStateFlow()
 
     // Dialog & Sheet States
     val showEqualizerDialog = MutableStateFlow(false)
@@ -197,10 +195,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNowPlayingExpanded(expanded: Boolean) {
         _isNowPlayingExpanded.value = expanded
-    }
-
-    fun setSettingsOpen(open: Boolean) {
-        _isSettingsOpen.value = open
     }
 
     // Playback operations
@@ -328,6 +322,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { _toastMessage.emit("Hid ${ids.size} songs from the library") }
         cancelSelection()
     }
+
+    fun unhideAll() = repository.unhideAll()
 
     fun selectedSongList(): List<Song> = selectedSongs()
 
