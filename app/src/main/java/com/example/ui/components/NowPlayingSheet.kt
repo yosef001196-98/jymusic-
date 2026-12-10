@@ -72,7 +72,7 @@ import coil.request.ImageRequest
 import com.example.data.media.PlayerState
 import com.example.data.model.RepeatMode
 import com.example.data.model.Song
-import com.example.ui.theme.JYColor
+import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.JYRadius
 import com.example.ui.theme.JYSize
 import com.example.ui.theme.JYSpace
@@ -167,15 +167,16 @@ private fun NowPlayingContent(
     onOpenEqualizer: () -> Unit,
     onOpenQueue: () -> Unit = {}
 ) {
+    val palette = LocalJyPalette.current
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
     // The cover art picks the ambient colour behind the screen.
-    var ambient by remember { mutableStateOf(JYColor.Accent) }
+    var ambient by remember { mutableStateOf(palette.accent) }
     LaunchedEffect(song.albumArtUri) {
         val art = song.albumArtUri
         if (art.isNullOrEmpty()) {
-            ambient = JYColor.Accent
+            ambient = palette.accent
         } else {
             try {
                 val request = ImageRequest.Builder(context).data(art).allowHardware(false).build()
@@ -189,7 +190,7 @@ private fun NowPlayingContent(
                     }
                 }
             } catch (e: Exception) {
-                ambient = JYColor.Accent
+                ambient = palette.accent
             }
         }
     }
@@ -201,7 +202,7 @@ private fun NowPlayingContent(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { translationY = dragY }
-            .background(JYColor.Background)
+            .background(palette.background)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
@@ -233,8 +234,8 @@ private fun NowPlayingContent(
                 .background(
                     Brush.verticalGradient(
                         0f to ambient.copy(alpha = 0.45f),
-                        0.42f to JYColor.Background.copy(alpha = 0.86f),
-                        1f to JYColor.Background
+                        0.42f to palette.background.copy(alpha = 0.86f),
+                        1f to palette.background
                     )
                 )
         )
@@ -329,6 +330,7 @@ private fun TopBar(
     onClose: () -> Unit,
     onOptionsClick: () -> Unit
 ) {
+    val palette = LocalJyPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -344,7 +346,7 @@ private fun TopBar(
             Icon(
                 imageVector = JYIcons.ChevronDown,
                 contentDescription = "Collapse",
-                tint = JYColor.TextPrimary,
+                tint = palette.textPrimary,
                 modifier = Modifier.size(26.dp)
             )
         }
@@ -356,13 +358,13 @@ private fun TopBar(
             Text(
                 text = "PLAYING FROM LIBRARY",
                 style = JYType.Overline,
-                color = JYColor.TextSecondary
+                color = palette.textSecondary
             )
             Text(
                 text = album.ifBlank { "JY Music" },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = JYColor.TextPrimary,
+                color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -376,14 +378,14 @@ private fun TopBar(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(JYRadius.pill))
-                        .background(JYColor.AccentWash)
+                        .background(palette.accentWash)
                         .padding(horizontal = JYSpace.s, vertical = JYSpace.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = JYIcons.Timer,
                         contentDescription = "Sleep timer",
-                        tint = JYColor.Accent,
+                        tint = palette.accent,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(JYSpace.xs))
@@ -391,7 +393,7 @@ private fun TopBar(
                         text = "${sleepMinutes}m",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = JYColor.Accent
+                        color = palette.accent
                     )
                 }
             } else {
@@ -402,7 +404,7 @@ private fun TopBar(
                     Icon(
                         imageVector = JYIcons.More,
                         contentDescription = "More options",
-                        tint = JYColor.TextPrimary,
+                        tint = palette.textPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -421,6 +423,7 @@ private fun Artwork(
     onTogglePlay: () -> Unit,
     onToggleLike: (Song) -> Unit
 ) {
+    val palette = LocalJyPalette.current
     val haptic = LocalHapticFeedback.current
     var dragX by remember(song.id) { mutableFloatStateOf(0f) }
     val settle by animateFloatAsState(
@@ -435,7 +438,7 @@ private fun Artwork(
             .graphicsLayer { translationX = settle }
             .shadow(24.dp, RoundedCornerShape(JYRadius.art), spotColor = ambient)
             .clip(RoundedCornerShape(JYRadius.art))
-            .background(JYColor.SurfaceHighest)
+            .background(palette.surfaceHighest)
             .pointerInput(song.id) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -475,7 +478,7 @@ private fun Artwork(
             Icon(
                 imageVector = JYIcons.MusicNote,
                 contentDescription = null,
-                tint = JYColor.TextTertiary,
+                tint = palette.textTertiary,
                 modifier = Modifier.size(side * 0.28f)
             )
         }
@@ -489,6 +492,7 @@ private fun TitleRow(
     onAddToPlaylist: (Song) -> Unit,
     hapticTick: () -> Unit
 ) {
+    val palette = LocalJyPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -497,7 +501,7 @@ private fun TitleRow(
             Text(
                 text = song.title,
                 style = JYType.Display,
-                color = JYColor.TextPrimary,
+                color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -505,7 +509,7 @@ private fun TitleRow(
             Text(
                 text = song.artist,
                 style = JYType.Artist,
-                color = JYColor.TextSecondary,
+                color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -529,7 +533,7 @@ private fun TitleRow(
             Icon(
                 imageVector = if (song.isLiked) JYIcons.HeartFilled else JYIcons.Heart,
                 contentDescription = if (song.isLiked) "Remove from liked" else "Add to liked",
-                tint = if (song.isLiked) JYColor.Accent else JYColor.TextPrimary,
+                tint = if (song.isLiked) palette.accent else palette.textPrimary,
                 modifier = Modifier
                     .size(26.dp)
                     .scale(heartScale)
@@ -545,7 +549,7 @@ private fun TitleRow(
             Icon(
                 imageVector = JYIcons.Plus,
                 contentDescription = "Add to playlist",
-                tint = JYColor.TextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -559,6 +563,7 @@ private fun SeekBar(
     durationMs: Long,
     onSeek: (Long) -> Unit
 ) {
+    val palette = LocalJyPalette.current
     var isDragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
 
@@ -582,8 +587,8 @@ private fun SeekBar(
             },
             colors = SliderDefaults.colors(
                 thumbColor = Color.White,
-                activeTrackColor = JYColor.Accent,
-                inactiveTrackColor = JYColor.TrackInactive
+                activeTrackColor = palette.accent,
+                inactiveTrackColor = palette.trackInactive
             ),
             thumb = {
                 Box(
@@ -604,12 +609,12 @@ private fun SeekBar(
                 ) {
                     val radius = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(
-                        color = JYColor.TrackInactive,
+                        color = palette.trackInactive,
                         size = size,
                         cornerRadius = radius
                     )
                     drawRoundRect(
-                        color = JYColor.Accent,
+                        color = palette.accent,
                         size = Size(size.width * fraction, size.height),
                         cornerRadius = radius
                     )
@@ -627,12 +632,12 @@ private fun SeekBar(
             Text(
                 text = formatTime(if (isDragging) (dragValue * durationMs).toLong() else positionMs),
                 style = JYType.RowMeta,
-                color = JYColor.TextSecondary
+                color = palette.textSecondary
             )
             Text(
                 text = formatTime(durationMs),
                 style = JYType.RowMeta,
-                color = JYColor.TextSecondary
+                color = palette.textSecondary
             )
         }
     }
@@ -714,6 +719,7 @@ private fun ModeButton(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val palette = LocalJyPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -726,7 +732,7 @@ private fun ModeButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) JYColor.Accent else JYColor.TextSecondary,
+            tint = if (active) palette.accent else palette.textSecondary,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(3.dp))
@@ -734,7 +740,7 @@ private fun ModeButton(
             modifier = Modifier
                 .size(4.dp)
                 .clip(CircleShape)
-                .background(if (active) JYColor.Accent else Color.Transparent)
+                .background(if (active) palette.accent else Color.Transparent)
         )
     }
 }
@@ -746,6 +752,7 @@ private fun StepButton(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val palette = LocalJyPalette.current
     IconButton(
         onClick = onClick,
         modifier = Modifier
@@ -755,7 +762,7 @@ private fun StepButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = JYColor.TextPrimary,
+            tint = palette.textPrimary,
             modifier = Modifier.size(32.dp)
         )
     }
@@ -767,6 +774,7 @@ private fun PlayPauseButton(
     isBuffering: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = LocalJyPalette.current
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -794,7 +802,7 @@ private fun PlayPauseButton(
     ) {
         if (isBuffering) {
             CircularProgressIndicator(
-                color = JYColor.Background,
+                color = palette.background,
                 strokeWidth = 3.dp,
                 modifier = Modifier.size(30.dp)
             )
@@ -802,7 +810,7 @@ private fun PlayPauseButton(
             Icon(
                 imageVector = if (isPlaying) JYIcons.Pause else JYIcons.Play,
                 contentDescription = if (isPlaying) "Pause" else "Play",
-                tint = JYColor.Background,
+                tint = palette.background,
                 modifier = Modifier.size(JYSize.playIcon)
             )
         }
@@ -870,6 +878,7 @@ private fun QuickAction(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val palette = LocalJyPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -881,14 +890,14 @@ private fun QuickAction(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (highlighted) JYColor.Accent else JYColor.TextSecondary,
+            tint = if (highlighted) palette.accent else palette.textSecondary,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(3.dp))
         Text(
             text = label,
             style = JYType.Caption,
-            color = if (highlighted) JYColor.Accent else JYColor.TextTertiary,
+            color = if (highlighted) palette.accent else palette.textTertiary,
             maxLines = 1
         )
     }
