@@ -101,6 +101,7 @@ import com.example.ui.components.AlbumCard
 import com.example.ui.components.ArtistCard
 import com.example.ui.components.AutoLyricsDialog
 import com.example.ui.components.CoverCropDialog
+import com.example.ui.components.HomeHeader
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DetailViewScreen
@@ -152,6 +153,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val isSearchVisible by viewModel.isSearchVisible.collectAsState()
 
     val selectedSongIds by viewModel.selectedSongIds.collectAsState()
+    val prefs by viewModel.userPreferences.collectAsState()
     val isSelecting by viewModel.isSelecting.collectAsState()
     val detailView by viewModel.detailView.collectAsState()
     val isNowPlayingExpanded by viewModel.isNowPlayingExpanded.collectAsState()
@@ -246,11 +248,13 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val coverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { picked -> if (picked != null) coverCropUri = picked }
-    // Which songs a picked picture lands on: the whole long-press selection, or the one song
-    // whose tags were being edited.
-    var coverTargets by remember { mutableStateOf<List<Song>>(emptyList()) }
-    // A song that already has its own picture: ask whether to replace it or drop it.
-    var coverChoice by remember { mutableStateOf<Song?>(null) }
+
+    // The user's own profile: photo and name, both stored on this phone.
+    var showProfile by remember { mutableStateOf(false) }
+    var profileCropUri by remember { mutableStateOf<Uri?>(null) }
+    val profilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { picked -> if (picked != null) profileCropUri = picked }
     val askedOnce = rememberSaveable { mutableStateOf(false) }
 
     fun audioPermission(): String =
@@ -376,83 +380,18 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
-                    // Sleek Top Bar
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            // A greeting instead of the app name: the launcher and about info keep it.
-                            Text(
-                                text = timeOfDayGreeting(),
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 23.sp,
-                                letterSpacing = (-0.5).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("home_greeting")
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            // Scan Button
-                            IconButton(
-                                onClick = { requestScan() },
-                                modifier = Modifier.size(40.dp).testTag("top_scan_btn")
-                            ) {
-                                if (isScanning) {
-                                    CircularProgressIndicator(
-                                        color = BrandGreen,
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = "Scan Media",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-
-                            // Search Button
-                            IconButton(
-                                onClick = { viewModel.toggleSearch() },
-                                modifier = Modifier.size(40.dp).testTag("top_search_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = "Search",
-                                    tint = if (isSearchVisible) BrandGreen else TextPrimary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            // Equalizer Quick Button
-                            IconButton(
-                                onClick = { viewModel.showEqualizerDialog.value = true },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .testTag("top_equalizer_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.GraphicEq,
-                                    contentDescription = "Equalizer",
-                                    tint = BrandGreen,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                    }
+                    // Profile avatar, greeting and the three quick buttons
+                    HomeHeader(
+                        greeting = timeOfDayGreeting(),
+                        name = prefs.profileName,
+                        avatarPath = prefs.profileAvatarUri,
+                        isScanning = isScanning,
+                        isSearchVisible = isSearchVisible,
+                        onAvatarClick = { showProfile = true },
+                        onScanClick = { requestScan() },
+                        onSearchClick = { viewModel.toggleSearch() },
+                        onEqualizerClick = { viewModel.showEqualizerDialog.value = true }
+                    )
 
                     // Search Field
                     AnimatedVisibility(visible = isSearchVisible) {
@@ -842,17 +781,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                 viewModel.toggleLikeSelected()
                             },
                             onEdit = { viewModel.editSelectedSong() },
-                            onCover = {
-                                val picked = viewModel.selectedSongList()
-                                if (picked.size == 1 && picked.first().artOverride != null) {
-                                    coverChoice = picked.first()
-                                } else if (picked.isNotEmpty()) {
-                                    coverTargets = picked
-                                    coverPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            },
                             onAddTo = { viewModel.showPlaylistPicker.value = true },
                             onPlayNext = { viewModel.playNextSelected() },
                             onShare = {
@@ -947,7 +875,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 song = songForMenu!!.let { m -> allSongs.firstOrNull { it.id == m.id } ?: m },
                 onDismiss = { viewModel.showEditTagsDialog.value = false },
                 onChangeCover = {
-                    coverTargets = listOfNotNull(songForMenu)
                     coverPicker.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
@@ -966,47 +893,27 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onDismiss = { coverCropUri = null },
                 onCropped = { square ->
                     coverCropUri = null
-                    val targets = coverTargets.ifEmpty { listOfNotNull(songForMenu) }
-                    targets.forEach { viewModel.setSongCover(it, square) }
-                    coverTargets = emptyList()
-                    if (isSelecting) viewModel.cancelSelection()
+                    songForMenu?.let { viewModel.setSongCover(it, square) }
                 }
             )
         }
 
-        // A song that already has its own picture: replace it, or go back to the album art.
-        val choiceSong = coverChoice
-        if (choiceSong != null) {
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { coverChoice = null },
-                title = { Text("Picture", color = TextPrimary, fontWeight = FontWeight.Bold) },
-                text = {
-                    Text(
-                        "This song already has its own picture.",
-                        color = TextSecondary
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        coverTargets = listOf(choiceSong)
-                        coverChoice = null
-                        coverPicker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }) {
-                        Text("Replace", color = BrandGreen, fontWeight = FontWeight.Bold)
+        // Profile photo: pick a picture, crop it square, then keep it on the phone.
+        val profileCrop = profileCropUri
+        if (profileCrop != null) {
+            CoverCropDialog(
+                source = profileCrop,
+                onDismiss = { profileCropUri = null },
+                onCropped = { square ->
+                    profileCropUri = null
+                    val file = java.io.File(appContext.cacheDir, "profile_avatar.png")
+                    runCatching {
+                        file.outputStream().use { out ->
+                            square.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        viewModel.resetSongCover(choiceSong)
-                        coverChoice = null
-                        if (isSelecting) viewModel.cancelSelection()
-                    }) {
-                        Text("Remove", color = Color(0xFFFF6B6B))
-                    }
-                },
-                containerColor = SurfaceDark2
+                    viewModel.updateProfile(prefs.profileName, Uri.fromFile(file))
+                }
             )
         }
 
@@ -1144,6 +1051,22 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onPlaylistSelected = { plId, plName ->
                     viewModel.addSongsToPlaylist(plId, plName, targetIds)
                 }
+            )
+        }
+
+        // The profile covers the whole screen, header included.
+        if (showProfile) {
+            ProfileScreen(
+                name = prefs.profileName,
+                avatarPath = prefs.profileAvatarUri,
+                onPickPhoto = {
+                    profilePicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onRemovePhoto = { viewModel.clearProfilePhoto() },
+                onSave = { newName -> viewModel.updateProfile(newName, null) },
+                onClose = { showProfile = false }
             )
         }
     }
