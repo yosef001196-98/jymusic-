@@ -47,6 +47,12 @@ enum class UpdatePhase {
     AVAILABLE,
     DOWNLOADING,
     READY,
+
+    /** The file is downloaded, but Android needs the "install unknown apps" switch turned on. */
+    NEEDS_PERMISSION,
+
+    /** The file is fine, but it cannot replace the copy on this phone (a different signing key). */
+    INCOMPATIBLE,
     UP_TO_DATE,
     ERROR
 }
