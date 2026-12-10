@@ -17,6 +17,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.lyrics.AutoLyrics
+import com.example.data.lyrics.LyricLine
+import com.example.data.lyrics.LyricsStatus
 import com.example.data.media.PlayerState
 import com.example.data.model.Song
 import com.example.ui.components.LyricsScreen
@@ -154,17 +157,37 @@ class ScreenshotTest {
 
     @Test
     fun lyricsScreen() {
+        // A timed, translated song so the shot shows the focus line and the grey translation
+        // under each line, not just a flat block of text.
+        val timed = AutoLyrics(
+            status = LyricsStatus.FOUND,
+            source = "LRCLIB",
+            trackName = "Blinding Lights",
+            artistName = "The Weeknd",
+            lines = listOf(
+                LyricLine(0, "Yeah, I've been tryna call"),
+                LyricLine(12000, "I've been on my own for long enough"),
+                LyricLine(24000, "Maybe you can show me how to love"),
+                LyricLine(36000, "I've been looking for somebody"),
+                LyricLine(48000, "I've been drowning in the night")
+            )
+        )
         shoot("lyrics_screen") {
             Box(Modifier.fillMaxSize().background(PitchBlack), contentAlignment = Alignment.Center) {
                 LyricsScreen(
                     song = songs[4],
                     state = AutoLyricsUiState(
-                        manualLyrics = "Yeah, I've been tryna call\n" +
-                            "I've been on my own for long enough\n" +
-                            "Maybe you can show me how to love\n" +
-                            "I've been looking for somebody"
+                        auto = timed,
+                        translation = listOf(
+                            "أيوه، كنت بحاول أتصل",
+                            "كنت لوحدي وقت طويل كفاية",
+                            "ممكن توريني إزاي أحب",
+                            "كنت بدور على حد",
+                            "كنت غرقان في الليل"
+                        ),
+                        showTranslation = true
                     ),
-                    positionMs = null,
+                    positionMs = 26000,
                     onDismiss = {}, onTranslate = {}, onEdit = {},
                     onWrongSong = {}, onRetry = {},
                     onSearchAgain = {}, onSearchTitle = {}, onSearchArtist = {},
