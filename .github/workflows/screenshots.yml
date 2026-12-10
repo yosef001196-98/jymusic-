@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# One run at a time: parallel runs were overwriting each other's images in the pre-release.
+concurrency:
+  group: ui-screenshots
+  cancel-in-progress: true
+
 jobs:
   screenshots:
     runs-on: ubuntu-latest
