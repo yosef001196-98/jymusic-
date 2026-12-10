@@ -95,6 +95,42 @@ fun EqualizerDialog(
                     )
                 }
 
+                // Ready-made settings. Tapping one moves the sliders; Apply still saves them.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Triple("Flat", Triple(0, 0, 0), 0),
+                        Triple("Bass Boost", Triple(9, 1, 0), 1),
+                        Triple("Clear Vocal", Triple(-2, 5, 4), 2),
+                        Triple("Rock", Triple(6, -2, 6), 3)
+                    ).forEach { (name, v, _) ->
+                        val selected = bass == v.first && mid == v.second && treble == v.third
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) BrandGreen.copy(alpha = 0.25f) else SurfaceDark3)
+                                .clickable {
+                                    bass = v.first
+                                    mid = v.second
+                                    treble = v.third
+                                }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = name,
+                                color = if (selected) BrandGreen else TextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 // Bass Band
                 EqBandSlider(label = "Bass", value = bass, onValueChange = { bass = it })
                 Spacer(modifier = Modifier.height(12.dp))
