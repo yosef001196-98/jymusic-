@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -225,17 +226,22 @@ class ScreenshotTest {
     @Composable
     private fun MiniPlayerSample(translucent: Boolean) {
         val palette = LocalJyPalette.current
-        // A soft wash stands in for whatever the bar floats over, so a frosted bar reads as frosted.
-        Box(Modifier.fillMaxSize().background(palette.background)) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp)) {
-                songs.take(4).forEachIndexed { i, s ->
-                    SongItemRow(
-                        song = s, isPlaying = false, isCurrent = i == 1,
-                        isSelecting = false, isSelected = false,
-                        onClick = {}, onLongClick = {}, onMenuClick = {}
+        // A colour wash stands in for the artwork behind the bar. On plain black a translucent bar
+        // looks identical to a solid one, which would make this comparison useless.
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                palette.accent.copy(alpha = 0.60f),
+                                palette.surfaceHigh,
+                                palette.background
+                            )
+                        )
                     )
-                }
-            }
+            )
             MiniPlayer(
                 playerState = PlayerState(
                     currentSong = songs[4],
