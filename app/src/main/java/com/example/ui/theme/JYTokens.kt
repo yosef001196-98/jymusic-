@@ -22,11 +22,11 @@ object JYColor {
     /** 12% white: the only border weight in the app. */
     val Hairline = Color(0x1FFFFFFF)
     /** Single accent of the app: active state, progress, liked heart. */
-    val Accent = Color(0xFF1ED760)
-    val AccentDim = Color(0xFF169C46)
+    val Accent = Color(0xFF34D175)
+    val AccentDim = Color(0xFF2A9F5C)
     /** 16% accent: chips and soft highlights. */
-    val AccentWash = Color(0x291ED760)
-    val TextPrimary = Color(0xFFFFFFFF)
+    val AccentWash = Color(0x2934D175)
+    val TextPrimary = Color(0xFFF2F2F2)
     val TextSecondary = Color(0xFFB3B3B3)
     val TextTertiary = Color(0xFF6E6E6E)
     val OnAccent = Color(0xFF000000)
