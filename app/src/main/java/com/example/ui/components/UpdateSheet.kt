@@ -57,6 +57,7 @@ fun UpdateSheet(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: () -> Unit,
+    onOpenPermission: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -140,6 +141,38 @@ fun UpdateSheet(
                         SecondaryButton(label = "Close", tag = "update_close_btn", onClick = onDismiss)
                     }
 
+                    UpdatePhase.NEEDS_PERMISSION -> {
+                        Text(
+                            text = state.message
+                                ?: "Android needs your permission before JY Music can install the update.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PrimaryButton(
+                            label = "Open settings",
+                            tag = "update_permission_btn",
+                            onClick = onOpenPermission
+                        )
+                        SecondaryButton(
+                            label = "I allowed it - install now",
+                            tag = "update_install_btn",
+                            onClick = onInstall
+                        )
+                        SecondaryButton(label = "Close", tag = "update_close_btn", onClick = onDismiss)
+                    }
+
+                    UpdatePhase.INCOMPATIBLE -> {
+                        Text(
+                            text = state.message
+                                ?: "Android won't install this build over the copy on this phone.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SecondaryButton(label = "Close", tag = "update_close_btn", onClick = onDismiss)
+                    }
+
                     UpdatePhase.UP_TO_DATE -> {
                         Text(
                             text = "JY Music is up to date.",
@@ -176,6 +209,8 @@ private fun titleFor(state: UpdateUiState): String = when (state.phase) {
     UpdatePhase.AVAILABLE -> "Update available"
     UpdatePhase.DOWNLOADING -> "Downloading update"
     UpdatePhase.READY -> "Ready to install"
+    UpdatePhase.NEEDS_PERMISSION -> "One more step"
+    UpdatePhase.INCOMPATIBLE -> "Can't install over this copy"
     UpdatePhase.UP_TO_DATE -> "Up to date"
     UpdatePhase.ERROR -> "Update check failed"
     UpdatePhase.IDLE -> "Updates"
