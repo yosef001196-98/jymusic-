@@ -48,16 +48,30 @@ class AudioPlayerManager(
     var onSongCompletedListener: ((Song) -> Unit)? = null
     var onSongStartedListener: ((Song) -> Unit)? = null
 
+    // Play requests that arrive before the service is bound. Without this the first tap after a
+    // cold start was silently dropped.
+    private var pendingPlay: Pair<Song, List<Song>?>? = null
+
+    // Settings restored from DataStore, applied as soon as the service is connected.
+    private var pendingRestore: (PlaybackService) -> Unit = {}
+
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (service is PlaybackService.LocalBinder) {
                 val s = service.getService()
                 playbackService = s
                 isBound = true
+                s.onSongStarted = { song -> onSongStartedListener?.invoke(song) }
                 scope.launch {
                     s.playerState.collect { state ->
                         _playerState.value = state
                     }
+                }
+                pendingRestore(s)
+                pendingRestore = {}
+                pendingPlay?.let { (song, playlist) ->
+                    pendingPlay = null
+                    s.playSong(song, playlist)
                 }
             }
         }
@@ -98,20 +112,27 @@ class AudioPlayerManager(
         return playbackService ?: PlaybackService.instance
     }
 
+    fun restoreSettings(
+        shuffle: Boolean,
+        repeat: RepeatMode,
+        speed: Float,
+        preservePitch: Boolean,
+        equalizer: EqualizerSettings
+    ) {
+        val action: (PlaybackService) -> Unit = { s ->
+            s.restoreSettings(shuffle, repeat, speed, preservePitch, equalizer)
+        }
+        val s = getService()
+        if (s != null) action(s) else pendingRestore = action
+    }
+
     fun playSong(song: Song, playlist: List<Song>? = null) {
         val s = getService()
         if (s != null) {
             s.playSong(song, playlist)
-            onSongStartedListener?.invoke(song)
         } else {
+            pendingPlay = song to playlist
             startAndBindService()
-            scope.launch {
-                delay(150)
-                getService()?.let {
-                    it.playSong(song, playlist)
-                    onSongStartedListener?.invoke(song)
-                }
-            }
         }
     }
 

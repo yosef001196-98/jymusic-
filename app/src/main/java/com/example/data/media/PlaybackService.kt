@@ -2,7 +2,6 @@ package com.example.data.media
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.BassBoost
@@ -13,7 +12,6 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.widget.Toast
-import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -49,7 +47,6 @@ class PlaybackService : MediaSessionService() {
     lateinit var player: ExoPlayer
         private set
 
-    // Audio Effects
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
@@ -65,6 +62,10 @@ class PlaybackService : MediaSessionService() {
 
     private var originalQueue: List<Song> = emptyList()
     private var activeQueue: List<Song> = emptyList()
+    private var consecutiveErrors = 0
+
+    /** Fired for every track that starts, including automatic advance. */
+    var onSongStarted: ((Song) -> Unit)? = null
 
     private val binder = LocalBinder()
 
@@ -86,24 +87,23 @@ class PlaybackService : MediaSessionService() {
         instance = this
         createNotificationChannel()
 
-        // 1. Unbreakable ExoPlayer instance living strictly inside the Foreground Service
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                true // automatic AudioFocus management
+                true
             )
-            .setHandleAudioBecomingNoisy(true) // pause when headphones disconnect
-            .setPauseAtEndOfMediaItems(false) // gapless transitions
+            .setHandleAudioBecomingNoisy(true)
+            .setPauseAtEndOfMediaItems(false)
             .build()
 
-        val sessionActivityIntent = PendingIntent.getActivity(
+        val sessionActivityIntent = android.app.PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         mediaSession = MediaSession.Builder(this, player)
@@ -115,30 +115,9 @@ class PlaybackService : MediaSessionService() {
         startProgressTracker()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        try {
-            val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setContentTitle(_playerState.value.currentSong?.title ?: "JY Music")
-                .setContentText(_playerState.value.currentSong?.artist ?: "Ready to play")
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setSilent(true)
-                .build()
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        } catch (e: Exception) {
-            Log.w("PlaybackService", "Error in startForeground", e)
-        }
-        return super.onStartCommand(intent, flags, startId)
-    }
+    // No onStartCommand override: MediaSessionService starts the foreground service and posts the
+    // media notification itself. Overriding it with NOTIFICATION_ID 1001 (the same id media3 uses)
+    // replaced the real media notification with a static one that had no controls.
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return mediaSession
@@ -156,12 +135,29 @@ class PlaybackService : MediaSessionService() {
                 updateWidget()
             }
 
+            // ExoPlayer owns the queue now, so this is what keeps the UI in sync when a track
+            // ends by itself or the user presses next on a headset or the lock screen.
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val index = player.currentMediaItemIndex
+                val song = activeQueue.getOrNull(index) ?: return
+                _playerState.value = _playerState.value.copy(
+                    currentSong = song,
+                    queueIndex = index,
+                    currentPositionMs = 0L,
+                    durationMs = song.durationMs,
+                    isBuffering = true
+                )
+                onSongStarted?.invoke(song)
+                updateWidget()
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
                         _playerState.value = _playerState.value.copy(isBuffering = true)
                     }
                     Player.STATE_READY -> {
+                        consecutiveErrors = 0
                         val dur = player.duration.coerceAtLeast(0L)
                         _playerState.value = _playerState.value.copy(
                             isBuffering = false,
@@ -169,7 +165,11 @@ class PlaybackService : MediaSessionService() {
                         )
                     }
                     Player.STATE_ENDED -> {
-                        handleTrackCompletion()
+                        _playerState.value = _playerState.value.copy(
+                            isBuffering = false,
+                            isPlaying = false
+                        )
+                        updateWidget()
                     }
                     Player.STATE_IDLE -> {
                         _playerState.value = _playerState.value.copy(isBuffering = false)
@@ -177,79 +177,90 @@ class PlaybackService : MediaSessionService() {
                 }
             }
 
-            // Error Resilience: Corrupt track error recovery
             override fun onPlayerError(error: PlaybackException) {
-                Log.e("PlaybackService", "ExoPlayer error on track: ${error.message}", error)
-                val corruptTitle = _playerState.value.currentSong?.title ?: "track"
+                Log.e("PlaybackService", "ExoPlayer error: ${error.message}", error)
+                val badTitle = _playerState.value.currentSong?.title ?: "track"
                 serviceScope.launch {
-                    _errorEvents.emit("Corrupt audio in \"$corruptTitle\" — skipping to next")
+                    _errorEvents.emit("Cannot play \"$badTitle\" - skipping")
                 }
                 Toast.makeText(
                     applicationContext,
-                    "Cannot play \"$corruptTitle\" (Corrupt or unsupported format)",
+                    "Cannot play \"$badTitle\" (corrupt or unsupported)",
                     Toast.LENGTH_SHORT
                 ).show()
 
-                // Gracefully skip to next track without crashing
+                consecutiveErrors++
+                // Stop instead of hopping through the whole library forever when every file fails.
+                if (consecutiveErrors >= activeQueue.size.coerceAtLeast(1)) {
+                    player.pause()
+                    _playerState.value = _playerState.value.copy(isPlaying = false, isBuffering = false)
+                    return
+                }
                 playNext()
             }
         })
     }
 
+    private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
+        .setUri(uriString)
+        .setMediaId(id)
+        .setMediaMetadata(
+            androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .setArtworkUri(albumArtUri?.let { android.net.Uri.parse(it) })
+                .build()
+        )
+        .build()
+
     fun playSong(song: Song, playlist: List<Song>? = null) {
         if (playlist != null && playlist.isNotEmpty()) {
             originalQueue = playlist
             activeQueue = if (_playerState.value.isShuffle) {
-                listOf(song) + (playlist.filter { it.id != song.id }.shuffled())
+                listOf(song) + playlist.filter { it.id != song.id }.shuffled()
             } else {
                 playlist
             }
-        } else if (!activeQueue.any { it.id == song.id }) {
+        } else if (activeQueue.none { it.id == song.id }) {
             originalQueue = listOf(song)
             activeQueue = listOf(song)
         }
 
         val index = activeQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        loadQueue(activeQueue, index)
+    }
+
+    private fun loadQueue(queue: List<Song>, startIndex: Int) {
+        if (queue.isEmpty()) return
+        activeQueue = queue
+        val safeIndex = startIndex.coerceIn(0, queue.size - 1)
+        consecutiveErrors = 0
 
         _playerState.value = _playerState.value.copy(
-            currentSong = song,
-            queue = activeQueue,
-            queueIndex = index,
+            currentSong = queue[safeIndex],
+            queue = queue,
+            queueIndex = safeIndex,
             isBuffering = true,
             currentPositionMs = 0L,
-            durationMs = song.durationMs
+            durationMs = queue[safeIndex].durationMs
         )
 
         try {
-            val mediaItem = MediaItem.Builder()
-                .setUri(song.uriString)
-                .setMediaMetadata(
-                    androidx.media3.common.MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
-                        .setAlbumTitle(song.album)
-                        .setArtworkUri(song.albumArtUri?.let { android.net.Uri.parse(it) })
-                        .build()
-                )
-                .build()
-
-            player.setMediaItem(mediaItem)
+            player.setMediaItems(queue.map { it.toMediaItem() }, safeIndex, 0L)
             player.prepare()
+            applyRepeatMode(_playerState.value.repeatMode)
             applyPlaybackSpeedSettings(_playerState.value.speedSettings)
             player.play()
             updateWidget()
         } catch (e: Exception) {
-            Log.e("PlaybackService", "Error setting media item", e)
+            Log.e("PlaybackService", "Error loading queue", e)
             _playerState.value = _playerState.value.copy(isBuffering = false, isPlaying = false)
         }
     }
 
     fun togglePlayPause() {
-        if (player.isPlaying) {
-            player.pause()
-        } else {
-            player.play()
-        }
+        if (player.isPlaying) player.pause() else player.play()
     }
 
     fun seekTo(positionMs: Long) {
@@ -260,8 +271,13 @@ class PlaybackService : MediaSessionService() {
 
     fun playNext() {
         if (activeQueue.isEmpty()) return
-        val nextIdx = (_playerState.value.queueIndex + 1) % activeQueue.size
-        playSong(activeQueue[nextIdx])
+        if (player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+            player.play()
+        } else if (_playerState.value.repeatMode == RepeatMode.ALL) {
+            player.seekToDefaultPosition(0)
+            player.play()
+        }
     }
 
     fun playPrevious() {
@@ -270,34 +286,47 @@ class PlaybackService : MediaSessionService() {
             seekTo(0)
             return
         }
-        val prevIdx = if (_playerState.value.queueIndex - 1 < 0) {
-            activeQueue.size - 1
+        if (player.hasPreviousMediaItem()) {
+            player.seekToPreviousMediaItem()
         } else {
-            _playerState.value.queueIndex - 1
+            player.seekToDefaultPosition((activeQueue.size - 1).coerceAtLeast(0))
         }
-        playSong(activeQueue[prevIdx])
+        player.play()
     }
 
     fun toggleShuffle() {
         val newShuffle = !_playerState.value.isShuffle
-        val currentSong = _playerState.value.currentSong
-
-        activeQueue = if (newShuffle && originalQueue.isNotEmpty()) {
-            if (currentSong != null) {
-                listOf(currentSong) + (originalQueue.filter { it.id != currentSong.id }.shuffled())
-            } else {
-                originalQueue.shuffled()
-            }
+        val current = _playerState.value.currentSong
+        val source = if (originalQueue.isNotEmpty()) originalQueue else activeQueue
+        val newQueue = if (newShuffle) {
+            if (current != null) listOf(current) + source.filter { it.id != current.id }.shuffled()
+            else source.shuffled()
         } else {
-            originalQueue
+            source
         }
+        if (newQueue.isEmpty()) {
+            _playerState.value = _playerState.value.copy(isShuffle = newShuffle)
+            return
+        }
+        // Match by id, not by whole-object equality (a lyrics edit changes equals()).
+        val newIndex = current?.let { c -> newQueue.indexOfFirst { it.id == c.id } } ?: 0
+        val safeIndex = newIndex.coerceAtLeast(0)
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
 
-        val newIndex = currentSong?.let { activeQueue.indexOf(it) } ?: 0
+        activeQueue = newQueue
         _playerState.value = _playerState.value.copy(
             isShuffle = newShuffle,
-            queue = activeQueue,
-            queueIndex = newIndex
+            queue = newQueue,
+            queueIndex = safeIndex
         )
+        try {
+            player.setMediaItems(newQueue.map { it.toMediaItem() }, safeIndex, position)
+            player.prepare()
+            player.playWhenReady = wasPlaying
+        } catch (e: Exception) {
+            Log.w("PlaybackService", "Error re-ordering queue", e)
+        }
     }
 
     fun cycleRepeatMode() {
@@ -307,6 +336,34 @@ class PlaybackService : MediaSessionService() {
             RepeatMode.ONE -> RepeatMode.OFF
         }
         _playerState.value = _playerState.value.copy(repeatMode = nextMode)
+        applyRepeatMode(nextMode)
+    }
+
+    private fun applyRepeatMode(mode: RepeatMode) {
+        player.repeatMode = when (mode) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        }
+    }
+
+    /** Applied once when the app starts, so equalizer/speed/shuffle/repeat survive a restart. */
+    fun restoreSettings(
+        shuffle: Boolean,
+        repeat: RepeatMode,
+        speed: Float,
+        preservePitch: Boolean,
+        equalizer: EqualizerSettings
+    ) {
+        _playerState.value = _playerState.value.copy(
+            isShuffle = shuffle,
+            repeatMode = repeat,
+            speedSettings = PlaybackSpeedSettings(speed = speed, preservePitch = preservePitch),
+            equalizerSettings = equalizer
+        )
+        applyRepeatMode(repeat)
+        applyPlaybackSpeedSettings(_playerState.value.speedSettings)
+        applyEqualizerSettings(equalizer)
     }
 
     fun setSpeedSettings(speed: Float, preservePitch: Boolean) {
@@ -364,9 +421,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             virtualizer?.let { v ->
-                if (v.strengthSupported) {
-                    v.setStrength(500.toShort())
-                }
+                if (v.strengthSupported) v.setStrength(500.toShort())
             }
 
             equalizer?.let { eq ->
@@ -392,16 +447,25 @@ class PlaybackService : MediaSessionService() {
     fun addToQueue(song: Song) {
         originalQueue = originalQueue + song
         activeQueue = activeQueue + song
-        _playerState.value = _playerState.value.copy(queue = activeQueue)
+        if (player.mediaItemCount == 0) {
+            loadQueue(activeQueue, 0)
+        } else {
+            player.addMediaItem(song.toMediaItem())
+            _playerState.value = _playerState.value.copy(queue = activeQueue)
+        }
     }
 
     fun playNextInQueue(song: Song) {
-        val currentIdx = _playerState.value.queueIndex.coerceAtLeast(0)
-        val updated = activeQueue.toMutableList()
-        val insertIdx = (currentIdx + 1).coerceAtMost(updated.size)
-        updated.add(insertIdx, song)
+        val currentIdx = player.currentMediaItemIndex.coerceAtLeast(0)
+        val insertIdx = (currentIdx + 1).coerceAtMost(activeQueue.size)
+        val updated = activeQueue.toMutableList().apply { add(insertIdx, song) }
         activeQueue = updated
-        _playerState.value = _playerState.value.copy(queue = updated)
+        if (player.mediaItemCount == 0) {
+            loadQueue(activeQueue, 0)
+        } else {
+            player.addMediaItem(insertIdx, song.toMediaItem())
+            _playerState.value = _playerState.value.copy(queue = updated)
+        }
     }
 
     fun setSleepTimer(minutes: Int) {
@@ -412,7 +476,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         _playerState.value = _playerState.value.copy(sleepTimerMinutesRemaining = minutes)
-        sleepTimerJob = serviceScope.launch(Dispatchers.Default) {
+        // Must stay on Main: ExoPlayer throws "Player is accessed on the wrong thread" otherwise.
+        sleepTimerJob = serviceScope.launch(Dispatchers.Main) {
             var remaining = minutes
             while (remaining > 0 && isActive) {
                 delay(60000L)
@@ -423,25 +488,6 @@ class PlaybackService : MediaSessionService() {
             }
             if (isActive) {
                 player.pause()
-            }
-        }
-    }
-
-    private fun handleTrackCompletion() {
-        when (_playerState.value.repeatMode) {
-            RepeatMode.ONE -> {
-                seekTo(0)
-                player.play()
-            }
-            RepeatMode.ALL -> {
-                playNext()
-            }
-            RepeatMode.OFF -> {
-                if (_playerState.value.queueIndex < activeQueue.size - 1) {
-                    playNext()
-                } else {
-                    _playerState.value = _playerState.value.copy(isPlaying = false)
-                }
             }
         }
     }
@@ -465,13 +511,13 @@ class PlaybackService : MediaSessionService() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "JY Music Playback"
-            val importance = NotificationManager.IMPORTANCE_LOW
-            val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
-                description = "Foreground playback notification channel"
-            }
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "JY Music Playback",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Foreground playback notification channel" }
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
         }
     }
 
@@ -482,11 +528,14 @@ class PlaybackService : MediaSessionService() {
         equalizer?.release()
         bassBoost?.release()
         virtualizer?.release()
-        mediaSession?.run {
+        // Release the player even if the session was never built, otherwise the audio session leaks.
+        try {
             player.release()
-            release()
-            mediaSession = null
+        } catch (e: Exception) {
+            Log.w("PlaybackService", "Error releasing player", e)
         }
+        mediaSession?.release()
+        mediaSession = null
         super.onDestroy()
     }
 
@@ -494,7 +543,7 @@ class PlaybackService : MediaSessionService() {
         try {
             com.example.ui.widget.JYMusicAppWidgetProvider.updateAllWidgets(this)
         } catch (e: Exception) {
-            // Ignore widget update errors if receiver not initialized
+            // Ignore widget update errors if the receiver is not initialised
         }
     }
 }

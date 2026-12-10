@@ -9,11 +9,13 @@ import com.example.data.media.AudioPlayerManager
 import com.example.data.media.PlayerState
 import com.example.data.model.EqualizerSettings
 import com.example.data.model.PlaybackSpeedSettings
+import com.example.data.model.RepeatMode
 import com.example.data.model.Song
 import com.example.data.model.SongFolder
 import com.example.data.model.UserPreferences
 import com.example.data.repository.MusicRepository
 import com.example.data.repository.PlaylistUiModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -90,41 +92,40 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     val songForMenu = MutableStateFlow<Song?>(null)
 
+    // The song whose lyrics are being edited (kept separately so it survives closing the menu).
+    val lyricsSong = MutableStateFlow<Song?>(null)
+
+    // Set when Android needs the user to confirm deleting the file (API 29+).
+    val pendingDeleteRequest = MutableStateFlow<android.content.IntentSender?>(null)
+    private var songAwaitingDelete: Song? = null
+
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
 
     val customPlaylists: StateFlow<List<PlaylistEntity>> = repository.customPlaylists
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    // Enriched Playlists with accurate songCount & 2x2 collage album arts
+    // Enriched Playlists with accurate songCount & 2x2 collage album arts.
+    // One shared query for all playlists instead of one database read per playlist.
     val playlistsWithArt: StateFlow<List<PlaylistUiModel>> = combine(
         customPlaylists,
-        allSongs
-    ) { playlists, songs ->
+        allSongs,
+        repository.playlistRefs
+    ) { playlists, songs, refs ->
         val songMap = songs.associateBy { it.id }
+        val idsByPlaylist = refs.groupBy({ it.playlistId }, { it.songId })
         playlists.map { pl ->
-            try {
-                val songIds = repository.getPlaylistSongIds(pl.id).first()
-                val plSongs = songIds.mapNotNull { songMap[it] }
-                val albumArts = plSongs.mapNotNull { it.albumArtUri }.distinct().take(4)
-                PlaylistUiModel(
-                    id = pl.id,
-                    name = pl.name,
-                    songCount = songIds.size,
-                    firstSongArtUri = pl.coverUri ?: albumArts.firstOrNull(),
-                    albumArts = albumArts,
-                    songIds = songIds
-                )
-            } catch (e: Exception) {
-                PlaylistUiModel(
-                    id = pl.id,
-                    name = pl.name,
-                    songCount = 0,
-                    firstSongArtUri = pl.coverUri,
-                    albumArts = emptyList(),
-                    songIds = emptyList()
-                )
-            }
+            val songIds = idsByPlaylist[pl.id] ?: emptyList()
+            val plSongs = songIds.mapNotNull { songMap[it] }
+            val albumArts = plSongs.mapNotNull { it.albumArtUri }.distinct().take(4)
+            PlaylistUiModel(
+                id = pl.id,
+                name = pl.name,
+                songCount = songIds.size,
+                firstSongArtUri = pl.coverUri ?: albumArts.firstOrNull(),
+                albumArts = albumArts,
+                songIds = songIds
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -134,10 +135,27 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 repository.recordSongPlayed(song)
             }
         }
+        // Put the saved equalizer/speed/shuffle/repeat back on the player.
+        viewModelScope.launch {
+            val prefs = repository.userPreferences.first()
+            playerManager.restoreSettings(
+                shuffle = prefs.shuffle,
+                repeat = runCatching { RepeatMode.valueOf(prefs.repeatMode) }.getOrDefault(RepeatMode.OFF),
+                speed = prefs.playbackSpeed,
+                preservePitch = prefs.preservePitch,
+                equalizer = EqualizerSettings(
+                    bass = prefs.equalizerBass,
+                    mid = prefs.equalizerMid,
+                    treble = prefs.equalizerTreble
+                )
+            )
+        }
     }
 
     fun setSelectedTab(tab: MusicTab) {
         _selectedTab.value = tab
+        detailJob?.cancel()
+        detailJob = null
         _detailView.value = null
     }
 
@@ -153,17 +171,26 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openDetail(view: DetailView) {
+        detailJob?.cancel()
+        detailJob = null
         _detailView.value = view
     }
 
+    private var detailJob: Job? = null
+
+    // Keeps the open playlist in sync: adding or removing a song updates the screen immediately.
     fun openPlaylist(playlistId: Long, playlistName: String) {
-        viewModelScope.launch {
-            val songs = repository.getSongsForPlaylist(playlistId).first()
-            _detailView.value = DetailView.PlaylistView(playlistName, songs, playlistId)
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            repository.getSongsForPlaylist(playlistId).collect { songs ->
+                _detailView.value = DetailView.PlaylistView(playlistName, songs, playlistId)
+            }
         }
     }
 
     fun closeDetail() {
+        detailJob?.cancel()
+        detailJob = null
         _detailView.value = null
     }
 
@@ -191,15 +218,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun playNext() = playerManager.playNext()
     fun playPrevious() = playerManager.playPrevious()
     fun seekTo(positionMs: Long) = playerManager.seekTo(positionMs)
-    fun toggleShuffle() = playerManager.toggleShuffle()
-    fun cycleRepeatMode() = playerManager.cycleRepeatMode()
+
+    fun toggleShuffle() {
+        playerManager.toggleShuffle()
+        viewModelScope.launch { repository.setShuffle(playerState.value.isShuffle) }
+    }
+
+    fun cycleRepeatMode() {
+        playerManager.cycleRepeatMode()
+        viewModelScope.launch { repository.setRepeatMode(playerState.value.repeatMode.name) }
+    }
 
     fun setSpeedSettings(speed: Float, preservePitch: Boolean) {
         playerManager.setSpeedSettings(speed, preservePitch)
+        viewModelScope.launch { repository.setPlaybackSpeed(speed, preservePitch) }
     }
 
     fun setSleepTimer(minutes: Int) = playerManager.setSleepTimer(minutes)
-    fun updateEqualizer(settings: EqualizerSettings) = playerManager.updateEqualizer(settings)
+    fun updateEqualizer(settings: EqualizerSettings) {
+        playerManager.updateEqualizer(settings)
+        viewModelScope.launch {
+            repository.setEqualizer(settings.bass, settings.mid, settings.treble)
+        }
+    }
 
     fun toggleLike(song: Song) {
         viewModelScope.launch {
@@ -313,6 +354,33 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _toastMessage.emit("Deleted \"${song.title}\"")
             showDeleteConfirmDialog.value = false
             songForMenu.value = null
+        }
+    }
+
+    fun openLyrics(song: Song) {
+        lyricsSong.value = song
+        showLyricsDialog.value = true
+    }
+
+    /** Asks the system for permission to delete the file on Android 11+, deletes directly below. */
+    fun requestDeleteSong(song: Song) {
+        val sender = repository.buildDeleteRequest(song)
+        if (sender == null) {
+            deleteSong(song)
+            return
+        }
+        songAwaitingDelete = song
+        pendingDeleteRequest.value = sender
+    }
+
+    fun onDeleteRequestResult(approved: Boolean) {
+        val song = songAwaitingDelete
+        songAwaitingDelete = null
+        pendingDeleteRequest.value = null
+        if (approved && song != null) {
+            deleteSong(song)
+        } else {
+            showDeleteConfirmDialog.value = false
         }
     }
 

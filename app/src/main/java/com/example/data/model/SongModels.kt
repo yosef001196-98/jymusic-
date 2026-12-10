@@ -63,7 +63,15 @@ data class UserPreferences(
     val ignoreShortTracks: Boolean = true, // ignore < 30s
     val pauseOnDisconnect: Boolean = true,
     val profileName: String = "JY Listener",
-    val profileAvatarUri: String? = null
+    val profileAvatarUri: String? = null,
+    // Playback settings, so they survive closing the app
+    val equalizerBass: Int = 0,
+    val equalizerMid: Int = 0,
+    val equalizerTreble: Int = 0,
+    val playbackSpeed: Float = 1.0f,
+    val preservePitch: Boolean = true,
+    val shuffle: Boolean = false,
+    val repeatMode: String = "OFF" // OFF, ALL, ONE
 )
 
 fun formatSongCount(count: Int): String {

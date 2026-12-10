@@ -11,6 +11,7 @@ import com.example.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 
 class AudioScanner(private val context: Context) {
 
@@ -19,13 +20,15 @@ class AudioScanner(private val context: Context) {
         excludedFolderPaths: Set<String> = emptySet()
     ): List<Song> = withContext(Dispatchers.IO) {
         val songList = mutableListOf<Song>()
+        val albumUris = mutableMapOf<Long, String>()
+        val songAlbumIds = mutableMapOf<String, Long>()
         val collection: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         } else {
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         }
 
-        val projection = arrayOf(
+        val projectionList = mutableListOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
@@ -34,8 +37,22 @@ class AudioScanner(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.MediaColumns.VOLUME_NAME)
+            projectionList.add(MediaStore.MediaColumns.RELATIVE_PATH)
+        }
+        val projection = projectionList.toTypedArray()
 
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
+        // Skip files that are still being copied and files sitting in the trash.
+        val selection = buildString {
+            append("${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                append(" AND ${MediaStore.MediaColumns.IS_PENDING} = 0")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                append(" AND ${MediaStore.MediaColumns.IS_TRASHED} = 0")
+            }
+        }
         val selectionArgs = arrayOf(minDurationMs.toString())
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
@@ -56,6 +73,12 @@ class AudioScanner(private val context: Context) {
                 val durationColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val albumIdColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val dataColumn = it.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val volumeColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    it.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
+                } else -1
+                val relativePathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    it.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                } else -1
 
                 while (it.moveToNext()) {
                     val id = it.getLong(idColumn)
@@ -69,14 +92,23 @@ class AudioScanner(private val context: Context) {
                     val duration = it.getLong(durationColumn)
                     val albumId = it.getLong(albumIdColumn)
                     val filePath = if (dataColumn >= 0) it.getString(dataColumn) ?: "" else ""
-
-                    val folder = if (filePath.isNotBlank()) {
-                        File(filePath).parentFile?.name ?: "Music"
-                    } else "Music"
-
-                    val folderPath = if (filePath.isNotBlank()) {
-                        File(filePath).parentFile?.absolutePath ?: ""
+                    val relativePath = if (relativePathColumn >= 0) {
+                        it.getString(relativePathColumn) ?: ""
                     } else ""
+
+                    // DATA is deprecated and empty for some providers, so fall back to RELATIVE_PATH.
+                    val folder = when {
+                        filePath.isNotBlank() -> File(filePath).parentFile?.name ?: "Music"
+                        relativePath.isNotBlank() ->
+                            relativePath.trimEnd('/').substringAfterLast('/').ifBlank { "Music" }
+                        else -> "Music"
+                    }
+
+                    val folderPath = when {
+                        filePath.isNotBlank() -> File(filePath).parentFile?.absolutePath ?: ""
+                        relativePath.isNotBlank() -> relativePath.trimEnd('/')
+                        else -> ""
+                    }
 
                     if (excludedFolderPaths.isNotEmpty() && folderPath.isNotBlank()) {
                         val isExcluded = excludedFolderPaths.any { excluded ->
@@ -86,10 +118,17 @@ class AudioScanner(private val context: Context) {
                         if (isExcluded) continue
                     }
 
-                    val contentUri = ContentUris.withAppendedId(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        id
-                    ).toString()
+                    // Ids from the merged external volume must be resolved against their own volume,
+                    // otherwise tracks on an SD card fail to open.
+                    val volumeName = if (volumeColumn >= 0) it.getString(volumeColumn) else null
+                    val collectionForItem = if (!volumeName.isNullOrBlank()) {
+                        MediaStore.Audio.Media.getContentUri(volumeName)
+                    } else {
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    }
+                    val contentUri = ContentUris.withAppendedId(collectionForItem, id).toString()
+                    albumUris.putIfAbsent(albumId, contentUri)
+                    songAlbumIds["device_$id"] = albumId
 
                     val albumArtUri = ContentUris.withAppendedId(
                         Uri.parse("content://media/external/audio/albumart"),
@@ -116,7 +155,51 @@ class AudioScanner(private val context: Context) {
             Log.e("AudioScanner", "Error querying MediaStore", e)
         }
 
-        songList
+        val withArt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            attachRealArtwork(songList, albumUris, songAlbumIds)
+        } else {
+            songList
+        }
+
+        withArt
+    }
+
+    /**
+     * content://media/external/audio/albumart is deprecated and is not served on many Android 10+
+     * devices, which left most covers blank. Load one thumbnail per album and cache it as a file,
+     * which Coil loads natively.
+     */
+    private fun attachRealArtwork(
+        songs: List<Song>,
+        albumUris: Map<Long, String>,
+        songAlbumIds: Map<String, Long>
+    ): List<Song> {
+        val cacheDir = File(context.cacheDir, "album_art").apply { mkdirs() }
+        val artByAlbum = mutableMapOf<Long, String>()
+        val resolver = context.contentResolver
+        val size = android.util.Size(512, 512)
+
+        albumUris.forEach { (albumId, uriString) ->
+            val target = File(cacheDir, "album_$albumId.jpg")
+            try {
+                if (!target.exists() || target.length() == 0L) {
+                    val bitmap = resolver.loadThumbnail(Uri.parse(uriString), size, null)
+                    FileOutputStream(target).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+                    }
+                    bitmap.recycle()
+                }
+                if (target.length() > 0L) artByAlbum[albumId] = target.absolutePath
+            } catch (e: Exception) {
+                Log.w("AudioScanner", "No artwork for album $albumId", e)
+            }
+        }
+
+        if (artByAlbum.isEmpty()) return songs
+        return songs.map { song ->
+            val art = songAlbumIds[song.id]?.let { artByAlbum[it] }
+            if (art != null) song.copy(albumArtUri = art) else song
+        }
     }
 
     /**

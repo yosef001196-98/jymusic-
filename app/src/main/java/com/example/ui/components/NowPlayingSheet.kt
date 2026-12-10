@@ -3,24 +3,24 @@ package com.example.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,22 +31,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -67,6 +52,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -82,13 +68,23 @@ import coil.request.ImageRequest
 import com.example.data.media.PlayerState
 import com.example.data.model.RepeatMode
 import com.example.data.model.Song
-import com.example.ui.theme.BrandGreen
-import com.example.ui.theme.PitchBlack
-import com.example.ui.theme.SurfaceDark3
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.JYColor
+import com.example.ui.theme.JYRadius
+import com.example.ui.theme.JYSize
+import com.example.ui.theme.JYSpace
+import com.example.ui.theme.JYType
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Now Playing.
+ *
+ * Layout follows the Spotify shape: top bar, big square artwork, song name with the
+ * like button, thin seek bar, one transport row with a white circular play button,
+ * and a row of quick actions at the bottom.
+ *
+ * Behaviour follows Lark Player: swipe the artwork left/right to change track,
+ * swipe down anywhere to collapse, double tap the artwork to like,
+ * tap the artwork to play/pause, drag the seek bar to scrub.
+ */
 @Composable
 fun NowPlayingSheet(
     isVisible: Boolean,
@@ -103,11 +99,12 @@ fun NowPlayingSheet(
     onToggleLike: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     onOpenSpeed: () -> Unit,
-    onOptionsClick: () -> Unit
+    onOptionsClick: () -> Unit,
+    onOpenLyrics: () -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {}
 ) {
-    BackHandler(enabled = isVisible) {
-        onClose()
-    }
+    BackHandler(enabled = isVisible) { onClose() }
 
     AnimatedVisibility(
         visible = isVisible,
@@ -117,465 +114,758 @@ fun NowPlayingSheet(
         ),
         exit = slideOutVertically(
             targetOffsetY = { it },
-            animationSpec = tween(280, easing = FastOutSlowInEasing)
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
         )
     ) {
-        val song = playerState.currentSong ?: return@AnimatedVisibility
-        val context = LocalContext.current
-        val haptic = LocalHapticFeedback.current
+        val song = playerState.currentSong
+        if (song != null) {
+            NowPlayingContent(
+                song = song,
+                playerState = playerState,
+                onClose = onClose,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onSeek = onSeek,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleLike = onToggleLike,
+                onAddToPlaylist = onAddToPlaylist,
+                onOpenSpeed = onOpenSpeed,
+                onOptionsClick = onOptionsClick,
+                onOpenLyrics = onOpenLyrics,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenEqualizer = onOpenEqualizer
+            )
+        }
+    }
+}
 
-        // Dynamic Palette Extraction from Album Art
-        var dynamicGlowColor by remember { mutableStateOf(BrandGreen) }
+@Composable
+private fun NowPlayingContent(
+    song: Song,
+    playerState: PlayerState,
+    onClose: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleLike: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onOpenSpeed: () -> Unit,
+    onOptionsClick: () -> Unit,
+    onOpenLyrics: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenEqualizer: () -> Unit
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
 
-        LaunchedEffect(song.albumArtUri) {
-            if (!song.albumArtUri.isNullOrEmpty()) {
-                try {
-                    val loader = context.imageLoader
-                    val request = ImageRequest.Builder(context)
-                        .data(song.albumArtUri)
-                        .allowHardware(false)
-                        .build()
-                    val result = loader.execute(request)
-                    val drawable = result.drawable
-                    if (drawable is android.graphics.drawable.BitmapDrawable) {
-                        val bitmap = drawable.bitmap
-                        androidx.palette.graphics.Palette.from(bitmap).generate { palette ->
-                            val rgb = palette?.dominantSwatch?.rgb
-                                ?: palette?.vibrantSwatch?.rgb
-                                ?: palette?.mutedSwatch?.rgb
-                            if (rgb != null) {
-                                dynamicGlowColor = Color(rgb)
-                            }
-                        }
+    // The cover art picks the ambient colour behind the screen.
+    var ambient by remember { mutableStateOf(JYColor.Accent) }
+    LaunchedEffect(song.albumArtUri) {
+        val art = song.albumArtUri
+        if (art.isNullOrEmpty()) {
+            ambient = JYColor.Accent
+        } else {
+            try {
+                val request = ImageRequest.Builder(context).data(art).allowHardware(false).build()
+                val drawable = context.imageLoader.execute(request).drawable
+                if (drawable is android.graphics.drawable.BitmapDrawable) {
+                    androidx.palette.graphics.Palette.from(drawable.bitmap).generate { palette ->
+                        val rgb = palette?.vibrantSwatch?.rgb
+                            ?: palette?.dominantSwatch?.rgb
+                            ?: palette?.mutedSwatch?.rgb
+                        if (rgb != null) ambient = Color(rgb)
                     }
-                } catch (e: Exception) {
-                    dynamicGlowColor = BrandGreen
                 }
-            } else {
-                dynamicGlowColor = BrandGreen
+            } catch (e: Exception) {
+                ambient = JYColor.Accent
             }
         }
+    }
 
-        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-        val pulseScale by infiniteTransition.animateFloat(
-            initialValue = 1.0f,
-            targetValue = if (playerState.isPlaying) 1.025f else 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(2200, easing = FastOutSlowInEasing),
-                repeatMode = AnimRepeatMode.Reverse
-            ),
-            label = "pulseScale"
-        )
+    // Drag down to collapse.
+    var dragY by remember { mutableFloatStateOf(0f) }
 
-        var isDraggingSeek by remember { mutableStateOf(false) }
-        var dragProgress by remember { mutableFloatStateOf(0f) }
-
-        val currentProgress = if (playerState.durationMs > 0) {
-            (playerState.currentPositionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
-        } else 0f
-
-        val activeProgress = if (isDraggingSeek) dragProgress else currentProgress
-
-        // Smooth swipe-down-to-minimize gesture tracking
-        var dragOffsetY by remember { mutableFloatStateOf(0f) }
-
-        // Spring animation on play button press
-        var playButtonPressed by remember { mutableStateOf(false) }
-        val playButtonScale by animateFloatAsState(
-            targetValue = if (playButtonPressed) 0.88f else 1.0f,
-            animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
-            label = "playButtonScale"
-        )
-
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationY = dragY }
+            .background(JYColor.Background)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (dragY > 140.dp.toPx()) onClose()
+                        dragY = 0f
+                    },
+                    onDragCancel = { dragY = 0f },
+                    onVerticalDrag = { change, amount ->
+                        change.consume()
+                        dragY = (dragY + amount).coerceAtLeast(0f)
+                    }
+                )
+            }
+            .testTag("now_playing_screen")
+    ) {
+        if (!song.albumArtUri.isNullOrEmpty()) {
+            AsyncImage(
+                model = song.albumArtUri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(60.dp)
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PitchBlack)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, dragAmount ->
-                            dragOffsetY += dragAmount
-                            if (dragOffsetY > 60f) {
-                                onClose()
-                                dragOffsetY = 0f
-                            }
-                        },
-                        onDragEnd = { dragOffsetY = 0f },
-                        onDragCancel = { dragOffsetY = 0f }
+                .background(
+                    Brush.verticalGradient(
+                        0f to ambient.copy(alpha = 0.45f),
+                        0.42f to JYColor.Background.copy(alpha = 0.86f),
+                        1f to JYColor.Background
                     )
-                }
-                .testTag("now_playing_screen")
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = JYSpace.xxl)
         ) {
-            // Dynamic blurred background art
-            if (!song.albumArtUri.isNullOrEmpty()) {
-                AsyncImage(
-                    model = song.albumArtUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(50.dp)
+            TopBar(
+                album = song.album,
+                sleepMinutes = playerState.sleepTimerMinutesRemaining,
+                onClose = onClose,
+                onOptionsClick = onOptionsClick
+            )
+
+            // Artwork takes whatever vertical space is left, always square.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(vertical = JYSpace.l),
+                contentAlignment = Alignment.Center
+            ) {
+                val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+                Artwork(
+                    song = song,
+                    side = side,
+                    ambient = ambient,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onTogglePlay = onTogglePlay,
+                    onToggleLike = onToggleLike
                 )
             }
 
-            // Dark ambient gradient overlay driven by extracted Palette color
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                dynamicGlowColor.copy(alpha = 0.50f),
-                                PitchBlack.copy(alpha = 0.82f),
-                                PitchBlack.copy(alpha = 0.98f)
-                            )
-                        )
-                    )
+            TitleRow(
+                song = song,
+                onToggleLike = onToggleLike,
+                onAddToPlaylist = onAddToPlaylist,
+                hapticTick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
             )
 
-            // Main Content
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Top Bar: Down Arrow, "Playing from Library", and Ellipsis Menu
+            Spacer(Modifier.height(JYSpace.m))
+
+            SeekBar(
+                positionMs = playerState.currentPositionMs,
+                durationMs = playerState.durationMs,
+                onSeek = onSeek
+            )
+
+            Spacer(Modifier.height(JYSpace.s))
+
+            TransportRow(
+                isPlaying = playerState.isPlaying,
+                isBuffering = playerState.isBuffering,
+                isShuffle = playerState.isShuffle,
+                repeatMode = playerState.repeatMode,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                hapticTick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+            )
+
+            Spacer(Modifier.height(JYSpace.l))
+
+            QuickActionsRow(
+                speed = playerState.speedSettings.speed,
+                sleepMinutes = playerState.sleepTimerMinutesRemaining,
+                onOpenSpeed = onOpenSpeed,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenLyrics = onOpenLyrics,
+                onOpenEqualizer = onOpenEqualizer
+            )
+
+            Spacer(Modifier.height(JYSpace.l))
+        }
+    }
+}
+
+@Composable
+private fun TopBar(
+    album: String,
+    sleepMinutes: Int?,
+    onClose: () -> Unit,
+    onOptionsClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(JYSize.topBar),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .size(JYSize.touch)
+                .testTag("close_now_playing")
+        ) {
+            Icon(
+                imageVector = JYIcons.ChevronDown,
+                contentDescription = "Collapse",
+                tint = JYColor.TextPrimary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "PLAYING FROM LIBRARY",
+                style = JYType.Overline,
+                color = JYColor.TextSecondary
+            )
+            Text(
+                text = album.ifBlank { "JY Music" },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = JYColor.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Box(
+            modifier = Modifier.size(JYSize.touch),
+            contentAlignment = Alignment.Center
+        ) {
+            if (sleepMinutes != null) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .clip(RoundedCornerShape(JYRadius.pill))
+                        .background(JYColor.AccentWash)
+                        .padding(horizontal = JYSpace.s, vertical = JYSpace.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .testTag("close_now_playing")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Collapse",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "PLAYING FROM LIBRARY",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                        Text(
-                            text = song.album,
-                            color = TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOptionsClick,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .testTag("now_playing_options")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Options",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Vibrant Album Art Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.85f)
-                        .aspectRatio(1f)
-                        .scale(pulseScale)
-                        .shadow(28.dp, RoundedCornerShape(22.dp), spotColor = dynamicGlowColor)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(SurfaceDark3),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!song.albumArtUri.isNullOrEmpty()) {
-                        AsyncImage(
-                            model = song.albumArtUri,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(80.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Title, Artist, Heart (turns #1ED760 green when liked), Add to Playlist in one row with 16dp padding
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = song.title,
-                            color = TextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = song.artist,
-                            color = TextSecondary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Add to Playlist Icon (Heart icon removed as requested)
-                        IconButton(
-                            onClick = { onAddToPlaylist(song) },
-                            modifier = Modifier
-                                .size(46.dp)
-                                .testTag("add_to_playlist_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PlaylistAdd,
-                                contentDescription = "Add to Playlist",
-                                tint = BrandGreen,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Spotify-Styled Progress Bar: Spotify Green (#1ED760), 5dp height, 15dp thumb
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                ) {
-                    Slider(
-                        value = activeProgress,
-                        onValueChange = {
-                            isDraggingSeek = true
-                            dragProgress = it
-                        },
-                        onValueChangeFinished = {
-                            isDraggingSeek = false
-                            val targetMs = (dragProgress * playerState.durationMs).toLong()
-                            onSeek(targetMs)
-                        },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = BrandGreen,
-                            inactiveTrackColor = Color(0xFF383838)
-                        ),
-                        thumb = {
-                            Box(
-                                modifier = Modifier
-                                    .size(15.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
-                        },
-                        track = { sliderState ->
-                            SliderDefaults.Track(
-                                sliderState = sliderState,
-                                modifier = Modifier.height(5.dp),
-                                colors = SliderDefaults.colors(
-                                    activeTrackColor = BrandGreen,
-                                    inactiveTrackColor = Color(0xFF383838)
-                                )
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("seek_bar")
+                    Icon(
+                        imageVector = JYIcons.Timer,
+                        contentDescription = "Sleep timer",
+                        tint = JYColor.Accent,
+                        modifier = Modifier.size(14.dp)
                     )
-
-                    val posToFormat = if (isDraggingSeek) {
-                        (dragProgress * playerState.durationMs).toLong()
-                    } else {
-                        playerState.currentPositionMs
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = formatMs(posToFormat),
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = formatMs(playerState.durationMs),
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
+                    Spacer(Modifier.width(JYSpace.xs))
+                    Text(
+                        text = "${sleepMinutes}m",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = JYColor.Accent
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Controls Row: SpaceEvenly with large circular Play/Pause button
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+            } else {
+                IconButton(
+                    onClick = onOptionsClick,
+                    modifier = Modifier.testTag("now_playing_options")
                 ) {
-                    // Shuffle
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            onToggleShuffle()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("shuffle_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (playerState.isShuffle) BrandGreen else TextSecondary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    // Previous Track
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            onPrevious()
-                        },
-                        modifier = Modifier
-                            .size(54.dp)
-                            .testTag("previous_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipPrevious,
-                            contentDescription = "Previous Track",
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    // Large circular white Play / Pause with spring animation & haptic feedback
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .scale(playButtonScale)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable {
-                                playButtonPressed = true
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                onTogglePlay()
-                                playButtonPressed = false
-                            }
-                            .testTag("play_pause_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (playerState.isBuffering) {
-                            CircularProgressIndicator(
-                                color = PitchBlack,
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                                tint = PitchBlack,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
-
-                    // Next Track
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            onNext()
-                        },
-                        modifier = Modifier
-                            .size(54.dp)
-                            .testTag("next_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = "Next Track",
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
-
-                    // Repeat
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            onCycleRepeat()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("repeat_button")
-                    ) {
-                        val icon = if (playerState.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                        val tint = if (playerState.repeatMode != RepeatMode.OFF) BrandGreen else TextSecondary
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = "Repeat",
-                            tint = tint,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = JYIcons.More,
+                        contentDescription = "More options",
+                        tint = JYColor.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 }
 
-private fun formatMs(ms: Long): String {
-    val totalSecs = (ms / 1000).coerceAtLeast(0)
-    val mins = totalSecs / 60
-    val secs = totalSecs % 60
-    return "%d:%02d".format(mins, secs)
+@Composable
+private fun Artwork(
+    song: Song,
+    side: androidx.compose.ui.unit.Dp,
+    ambient: Color,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onToggleLike: (Song) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var dragX by remember(song.id) { mutableFloatStateOf(0f) }
+    val settle by animateFloatAsState(
+        targetValue = dragX,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
+        label = "artworkSwipe"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(side)
+            .graphicsLayer { translationX = settle }
+            .shadow(24.dp, RoundedCornerShape(JYRadius.art), spotColor = ambient)
+            .clip(RoundedCornerShape(JYRadius.art))
+            .background(JYColor.SurfaceHighest)
+            .pointerInput(song.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val threshold = 64.dp.toPx()
+                        if (dragX < -threshold) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onNext()
+                        } else if (dragX > threshold) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onPrevious()
+                        }
+                        dragX = 0f
+                    },
+                    onDragCancel = { dragX = 0f },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX += amount
+                    }
+                )
+            }
+            .pointerInput(song.id) {
+                detectTapGestures(
+                    onTap = { onTogglePlay() },
+                    onDoubleTap = { onToggleLike(song) }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (!song.albumArtUri.isNullOrEmpty()) {
+            AsyncImage(
+                model = song.albumArtUri,
+                contentDescription = song.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = JYIcons.MusicNote,
+                contentDescription = null,
+                tint = JYColor.TextTertiary,
+                modifier = Modifier.size(side * 0.28f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitleRow(
+    song: Song,
+    onToggleLike: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    hapticTick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = JYType.Display,
+                color = JYColor.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = song.artist,
+                style = JYType.Artist,
+                color = JYColor.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        val heartScale by animateFloatAsState(
+            targetValue = if (song.isLiked) 1.12f else 1f,
+            animationSpec = spring(dampingRatio = 0.4f, stiffness = 500f),
+            label = "heartScale"
+        )
+
+        IconButton(
+            onClick = {
+                hapticTick()
+                onToggleLike(song)
+            },
+            modifier = Modifier
+                .size(JYSize.touch)
+                .testTag("like_button")
+        ) {
+            Icon(
+                imageVector = if (song.isLiked) JYIcons.HeartFilled else JYIcons.Heart,
+                contentDescription = if (song.isLiked) "Remove from liked" else "Add to liked",
+                tint = if (song.isLiked) JYColor.Accent else JYColor.TextPrimary,
+                modifier = Modifier
+                    .size(26.dp)
+                    .scale(heartScale)
+            )
+        }
+
+        IconButton(
+            onClick = { onAddToPlaylist(song) },
+            modifier = Modifier
+                .size(JYSize.touch)
+                .testTag("add_to_playlist_button")
+        ) {
+            Icon(
+                imageVector = JYIcons.Plus,
+                contentDescription = "Add to playlist",
+                tint = JYColor.TextSecondary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeekBar(
+    positionMs: Long,
+    durationMs: Long,
+    onSeek: (Long) -> Unit
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+
+    val live = if (durationMs > 0) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val shown = if (isDragging) dragValue else live
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+            value = shown,
+            onValueChange = {
+                isDragging = true
+                dragValue = it
+            },
+            onValueChangeFinished = {
+                isDragging = false
+                if (durationMs > 0) onSeek((dragValue * durationMs).toLong())
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = JYColor.Accent,
+                inactiveTrackColor = JYColor.TrackInactive
+            ),
+            thumb = {
+                Box(
+                    modifier = Modifier
+                        .size(if (isDragging) 14.dp else 10.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            },
+            track = { sliderState ->
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    modifier = Modifier.height(JYSize.progressHeight),
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = JYColor.Accent,
+                        inactiveTrackColor = JYColor.TrackInactive
+                    )
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("seek_bar")
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = formatTime(if (isDragging) (dragValue * durationMs).toLong() else positionMs),
+                style = JYType.RowMeta,
+                color = JYColor.TextSecondary
+            )
+            Text(
+                text = formatTime(durationMs),
+                style = JYType.RowMeta,
+                color = JYColor.TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransportRow(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    isShuffle: Boolean,
+    repeatMode: RepeatMode,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    hapticTick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ModeButton(
+            icon = JYIcons.Shuffle,
+            label = "Shuffle",
+            active = isShuffle,
+            onClick = {
+                hapticTick()
+                onToggleShuffle()
+            },
+            testTag = "shuffle_button"
+        )
+
+        StepButton(
+            icon = JYIcons.Previous,
+            label = "Previous track",
+            onClick = {
+                hapticTick()
+                onPrevious()
+            },
+            testTag = "previous_button"
+        )
+
+        PlayPauseButton(
+            isPlaying = isPlaying,
+            isBuffering = isBuffering,
+            onClick = onTogglePlay
+        )
+
+        StepButton(
+            icon = JYIcons.Next,
+            label = "Next track",
+            onClick = {
+                hapticTick()
+                onNext()
+            },
+            testTag = "next_button"
+        )
+
+        ModeButton(
+            icon = if (repeatMode == RepeatMode.ONE) JYIcons.RepeatOne else JYIcons.Repeat,
+            label = "Repeat",
+            active = repeatMode != RepeatMode.OFF,
+            onClick = {
+                hapticTick()
+                onCycleRepeat()
+            },
+            testTag = "repeat_button"
+        )
+    }
+}
+
+@Composable
+private fun ModeButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .size(JYSize.touch)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) JYColor.Accent else JYColor.TextSecondary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .clip(CircleShape)
+                .background(if (active) JYColor.Accent else Color.Transparent)
+        )
+    }
+}
+
+@Composable
+private fun StepButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(52.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = JYColor.TextPrimary,
+            modifier = Modifier.size(32.dp)
+        )
+    }
+}
+
+@Composable
+private fun PlayPauseButton(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
+        label = "playButtonScale"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(JYSize.playButton)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(
+                interactionSource = interaction,
+                indication = null
+            ) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .testTag("play_pause_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isBuffering) {
+            CircularProgressIndicator(
+                color = JYColor.Background,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(30.dp)
+            )
+        } else {
+            Icon(
+                imageVector = if (isPlaying) JYIcons.Pause else JYIcons.Play,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = JYColor.Background,
+                modifier = Modifier.size(JYSize.playIcon)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsRow(
+    speed: Float,
+    sleepMinutes: Int?,
+    onOpenSpeed: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenLyrics: () -> Unit,
+    onOpenEqualizer: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        QuickAction(
+            icon = JYIcons.Speed,
+            label = if (speed == 1f) "Speed" else String.format("%.1fx", speed),
+            highlighted = speed != 1f,
+            onClick = onOpenSpeed,
+            testTag = "speed_button"
+        )
+        QuickAction(
+            icon = JYIcons.Timer,
+            label = if (sleepMinutes != null) "${sleepMinutes}m" else "Timer",
+            highlighted = sleepMinutes != null,
+            onClick = onOpenSleepTimer,
+            testTag = "sleep_timer_button"
+        )
+        QuickAction(
+            icon = JYIcons.Lyrics,
+            label = "Lyrics",
+            highlighted = false,
+            onClick = onOpenLyrics,
+            testTag = "lyrics_button"
+        )
+        QuickAction(
+            icon = JYIcons.Equalizer,
+            label = "Equalizer",
+            highlighted = false,
+            onClick = onOpenEqualizer,
+            testTag = "equalizer_button"
+        )
+    }
+}
+
+@Composable
+private fun QuickAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(JYRadius.card))
+            .clickable(onClick = onClick)
+            .padding(horizontal = JYSpace.s, vertical = JYSpace.xs)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (highlighted) JYColor.Accent else JYColor.TextSecondary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = JYType.Caption,
+            color = if (highlighted) JYColor.Accent else JYColor.TextTertiary,
+            maxLines = 1
+        )
+    }
+}
+
+internal fun formatTime(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return "%d:%02d".format(minutes, seconds)
 }

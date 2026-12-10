@@ -6,7 +6,14 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.BitmapDrawable
+import android.util.Log
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import coil.imageLoader
+import coil.request.ImageRequest
 import com.example.MainActivity
 import com.example.R
 import com.example.data.media.PlaybackService
@@ -50,7 +57,6 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
                 if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             )
 
-            // Open app on click
             val openAppIntent = Intent(context, MainActivity::class.java)
             val openAppPendingIntent = PendingIntent.getActivity(
                 context, 0, openAppIntent,
@@ -58,7 +64,6 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openAppPendingIntent)
 
-            // Play/Pause intent
             val playPauseIntent = Intent(context, JYMusicAppWidgetProvider::class.java).apply {
                 action = ACTION_PLAY_PAUSE
             }
@@ -68,7 +73,6 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_btn_play_pause, playPausePendingIntent)
 
-            // Next intent
             val nextIntent = Intent(context, JYMusicAppWidgetProvider::class.java).apply {
                 action = ACTION_NEXT
             }
@@ -78,7 +82,6 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_btn_next, nextPendingIntent)
 
-            // Prev intent
             val prevIntent = Intent(context, JYMusicAppWidgetProvider::class.java).apply {
                 action = ACTION_PREV
             }
@@ -89,6 +92,28 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_prev, prevPendingIntent)
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
+
+            // The artwork was never set before, so the widget always showed the launcher icon.
+            val artUri = song?.albumArtUri
+            if (!artUri.isNullOrBlank()) {
+                context.imageLoader.enqueue(
+                    ImageRequest.Builder(context)
+                        .data(artUri)
+                        .allowHardware(false)
+                        .size(160, 160)
+                        .target(
+                            onSuccess = { drawable ->
+                                val bitmap = (drawable as? BitmapDrawable)?.bitmap
+                                if (bitmap != null) {
+                                    views.setImageViewBitmap(R.id.widget_art, bitmap)
+                                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                                }
+                            },
+                            onError = { _, _ -> }
+                        )
+                        .build()
+                )
+            }
         }
     }
 
@@ -104,19 +129,29 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_PLAY_PAUSE -> {
-                PlaybackService.instance?.togglePlayPause()
+        val action = intent.action ?: return
+        if (action != ACTION_PLAY_PAUSE && action != ACTION_NEXT && action != ACTION_PREV) return
+
+        // Talking to the player through a MediaController also works when Android has killed the
+        // app process, where the old PlaybackService.instance field was null and the buttons died.
+        val pendingResult = goAsync()
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val controllerFuture = MediaController.Builder(context, token).buildAsync()
+        controllerFuture.addListener({
+            try {
+                val controller = controllerFuture.get()
+                when (action) {
+                    ACTION_PLAY_PAUSE -> if (controller.isPlaying) controller.pause() else controller.play()
+                    ACTION_NEXT -> controller.seekToNextMediaItem()
+                    ACTION_PREV -> controller.seekToPreviousMediaItem()
+                }
+                MediaController.releaseFuture(controllerFuture)
+            } catch (e: Exception) {
+                Log.w("JYWidget", "Could not reach the player", e)
+            } finally {
                 updateAllWidgets(context)
+                pendingResult.finish()
             }
-            ACTION_NEXT -> {
-                PlaybackService.instance?.playNext()
-                updateAllWidgets(context)
-            }
-            ACTION_PREV -> {
-                PlaybackService.instance?.playPrevious()
-                updateAllWidgets(context)
-            }
-        }
+        }, ContextCompat.getMainExecutor(context))
     }
 }

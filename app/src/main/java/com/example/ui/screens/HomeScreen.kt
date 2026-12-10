@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -62,29 +67,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.data.model.Song
 import com.example.data.model.SongFolder
 import com.example.data.model.formatSongCount
 import com.example.ui.components.AlbumCard
 import com.example.ui.components.ArtistCard
+import com.example.ui.components.AutoLyricsDialog
 import com.example.ui.components.CreatePlaylistDialog
 import com.example.ui.components.DeleteConfirmationDialog
 import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.EditTrackTagsDialog
 import com.example.ui.components.EqualizerDialog
 import com.example.ui.components.FolderCard
-import com.example.ui.components.LyricsDialog
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.NewPlaylistCard
 import com.example.ui.components.NowPlayingSheet
@@ -136,6 +146,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val showSleepTimer by viewModel.showSleepTimerDialog.collectAsState()
     val showSpeedSheet by viewModel.showSpeedSheet.collectAsState()
     val showLyrics by viewModel.showLyricsDialog.collectAsState()
+    val lyricsSong by viewModel.lyricsSong.collectAsState()
     val showNewPlaylist by viewModel.showNewPlaylistDialog.collectAsState()
     val showPlaylistPicker by viewModel.showPlaylistPicker.collectAsState()
     val showSongInfo by viewModel.showSongInfoDialog.collectAsState()
@@ -156,11 +167,8 @@ fun HomeScreen(viewModel: MusicViewModel) {
         viewModel.setSelectedTab(MusicTab.values()[pagerState.currentPage])
     }
 
-    LaunchedEffect(selectedTab) {
-        if (pagerState.currentPage != selectedTab.ordinal) {
-            pagerState.animateScrollToPage(selectedTab.ordinal)
-        }
-    }
+    // The pager is the single source of truth; tab taps scroll it directly (see the tab row),
+    // so no second effect fights the running animation and lands on the wrong tab.
 
     LaunchedEffect(Unit) {
         viewModel.toastMessage.collectLatest { msg ->
@@ -176,11 +184,73 @@ fun HomeScreen(viewModel: MusicViewModel) {
         }
     }
 
-    fun requestScan() {
+    // Android 11+ asks the system to confirm before an app deletes an audio file it does not own.
+    val deleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.onDeleteRequestResult(result.resultCode == android.app.Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.pendingDeleteRequest.collect { sender ->
+            if (sender != null) {
+                try {
+                    deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                } catch (e: Exception) {
+                    viewModel.onDeleteRequestResult(false)
+                }
+            }
+        }
+    }
+
+    val appContext = LocalContext.current
+    val askedOnce = rememberSaveable { mutableStateOf(false) }
+
+    fun audioPermission(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionLauncher.launch(arrayOf(Manifest.permission.READ_MEDIA_AUDIO))
+            Manifest.permission.READ_MEDIA_AUDIO
         } else {
-            permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun requestScan() {
+        val permission = audioPermission()
+        val granted = ContextCompat.checkSelfPermission(appContext, permission) ==
+                PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.scanDevice()
+            return
+        }
+        // Asked before and still refused: the system will not show the dialog again, so send the
+        // user to the app settings page instead of doing nothing.
+        val activity = appContext as? android.app.Activity
+        if (askedOnce.value && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
+        ) {
+            try {
+                appContext.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", appContext.packageName, null)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) {
+                // Nothing else we can do
+            }
+            return
+        }
+        askedOnce.value = true
+        permissionLauncher.launch(arrayOf(permission))
+    }
+
+    // Ask for the audio permission on first launch instead of showing five demo tracks.
+    LaunchedEffect(Unit) {
+        val permission = audioPermission()
+        if (ContextCompat.checkSelfPermission(appContext, permission) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askedOnce.value = true
+            permissionLauncher.launch(arrayOf(permission))
         }
     }
 
@@ -393,7 +463,16 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         onPlayAll = { viewModel.playAll(it) },
                         onSongClick = { song ->
                             if (isSelecting) viewModel.toggleSongSelection(song.id)
-                            else viewModel.playSong(song, (detailView as? DetailView.PlaylistView)?.songs)
+                            else viewModel.playSong(
+                                song,
+                                when (val view = detailView) {
+                                    is DetailView.PlaylistView -> view.songs
+                                    is DetailView.ArtistView -> view.songs
+                                    is DetailView.AlbumView -> view.songs
+                                    is DetailView.FolderView -> view.songs
+                                    else -> null
+                                }
+                            )
                         },
                         onSongLongClick = { song -> viewModel.startSelection(song.id) },
                         onSongMenuClick = { song -> viewModel.songForMenu.value = song },
@@ -700,6 +779,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         playerState = playerState,
                         onExpand = { viewModel.setNowPlayingExpanded(true) },
                         onTogglePlay = { viewModel.togglePlayPause() },
+                        onNext = { viewModel.playNext() },
                         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
                     )
                 }
@@ -725,7 +805,12 @@ fun HomeScreen(viewModel: MusicViewModel) {
             onOpenSpeed = { viewModel.showSpeedSheet.value = true },
             onOptionsClick = {
                 viewModel.songForMenu.value = playerState.currentSong
-            }
+            },
+            // Routes through openLyrics so lyricsSong is set: setting showLyricsDialog alone
+            // would open nothing, because the screen reads lyricsSong.
+            onOpenLyrics = { playerState.currentSong?.let { viewModel.openLyrics(it) } },
+            onOpenSleepTimer = { viewModel.showSleepTimerDialog.value = true },
+            onOpenEqualizer = { viewModel.showEqualizerDialog.value = true }
         )
 
         // Three Dots Options Bottom Sheet
@@ -749,6 +834,8 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 },
                 onViewInfo = { viewModel.showSongInfoDialog.value = true },
                 onEditTags = { viewModel.showEditTagsDialog.value = true },
+                onOpenAutoLyrics = { viewModel.openLyrics(it) },
+                onSleepTimer = { viewModel.showSleepTimerDialog.value = true },
                 onDeleteRequest = { viewModel.showDeleteConfirmDialog.value = true }
             )
         }
@@ -788,7 +875,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
             DeleteConfirmationDialog(
                 songTitle = songForMenu!!.title,
                 onDismiss = { viewModel.showDeleteConfirmDialog.value = false },
-                onConfirmDelete = { viewModel.deleteSong(songForMenu!!) }
+                onConfirmDelete = { viewModel.requestDeleteSong(songForMenu!!) }
             )
         }
 
@@ -810,14 +897,26 @@ fun HomeScreen(viewModel: MusicViewModel) {
             )
         }
 
-        // Lyrics Dialog
-        if (showLyrics && songForMenu != null) {
-            LyricsDialog(
-                songTitle = songForMenu!!.title,
-                initialLyrics = songForMenu!!.lyrics,
-                onDismiss = { viewModel.showLyricsDialog.value = false },
-                onSave = { lyrics -> viewModel.saveLyrics(songForMenu!!.id, lyrics) }
-            )
+        // Lyrics screen: LRCLIB lookup + optional Egyptian-Arabic translation.
+        // The manual editor is opened from inside this dialog, so LyricsDialog is not
+        // called from here any more.
+        if (showLyrics) {
+            lyricsSong?.let { lyricsTarget ->
+                AutoLyricsDialog(
+                    song = lyricsTarget,
+                    manualLyrics = lyricsTarget.lyrics,
+                    positionMs = if (playerState.currentSong?.id == lyricsTarget.id) {
+                        playerState.currentPositionMs
+                    } else {
+                        null
+                    },
+                    onDismiss = {
+                        viewModel.showLyricsDialog.value = false
+                        viewModel.lyricsSong.value = null
+                    },
+                    onSaveManualLyrics = { text -> viewModel.saveLyrics(lyricsTarget.id, text) }
+                )
+            }
         }
 
         // Create Playlist Dialog (Starts EMPTY, fixing playlist bug!)

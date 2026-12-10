@@ -2,10 +2,12 @@ package com.example.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.example.data.local.AppDatabase
 import com.example.data.local.ExcludedFolderEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistSongCrossRef
+import com.example.data.local.PlaylistSongRow
 import com.example.data.local.SongMetaEntity
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.media.AudioScanner
@@ -95,6 +97,9 @@ class MusicRepository(
 
     val customPlaylists: Flow<List<PlaylistEntity>> = playlistDao.getAllPlaylists()
 
+    // Every playlist/song link in one query.
+    val playlistRefs: Flow<List<PlaylistSongRow>> = playlistDao.getAllPlaylistRefs()
+
     init {
         scope.launch {
             scanDeviceTracks()
@@ -124,7 +129,18 @@ class MusicRepository(
                         isDemo = false
                     )
                 }
-                songMetaDao.upsertSongs(entities)
+                // New ids only - existing rows keep likes, lyrics, play counts and edited tags.
+                songMetaDao.insertSongsIfNew(entities)
+                entities.forEach { e ->
+                    songMetaDao.updateScannedFields(
+                        id = e.songId,
+                        uriString = e.uriString,
+                        albumArtUri = e.albumArtUri,
+                        durationMs = e.durationMs,
+                        folderName = e.folderName,
+                        folderPath = e.folderPath
+                    )
+                }
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -217,8 +233,30 @@ class MusicRepository(
     }
 
     suspend fun deleteSong(song: Song) = withContext(Dispatchers.IO) {
+        // Try the real file first. On Android 10+ the system refuses silently for files the app
+        // does not own, so the row is removed either way and the user is told by the caller.
+        try {
+            context.contentResolver.delete(Uri.parse(song.uriString), null, null)
+        } catch (e: Exception) {
+            Log.w("MusicRepository", "Could not delete file for ${song.title}", e)
+        }
+        playlistDao.removeSongFromAllPlaylists(song.id)
         songMetaDao.deleteSong(song.id)
         _rawDeviceSongs.value = _rawDeviceSongs.value.filter { it.id != song.id }
+    }
+
+    /** Android 11+ needs the user's confirmation before an app deletes someone else's audio file. */
+    fun buildDeleteRequest(song: Song): android.content.IntentSender? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return null
+        return try {
+            android.provider.MediaStore.createDeleteRequest(
+                context.contentResolver,
+                listOf(Uri.parse(song.uriString))
+            ).intentSender
+        } catch (e: Exception) {
+            Log.w("MusicRepository", "Could not build delete request", e)
+            null
+        }
     }
 
     suspend fun updateProfile(name: String, avatarUri: Uri?) {
@@ -239,6 +277,22 @@ class MusicRepository(
 
     suspend fun setPauseOnDisconnect(pause: Boolean) {
         preferencesDataStore.setPauseOnDisconnect(pause)
+    }
+
+    suspend fun setEqualizer(bass: Int, mid: Int, treble: Int) {
+        preferencesDataStore.setEqualizer(bass, mid, treble)
+    }
+
+    suspend fun setPlaybackSpeed(speed: Float, preservePitch: Boolean) {
+        preferencesDataStore.setPlaybackSpeed(speed, preservePitch)
+    }
+
+    suspend fun setShuffle(shuffle: Boolean) {
+        preferencesDataStore.setShuffle(shuffle)
+    }
+
+    suspend fun setRepeatMode(mode: String) {
+        preferencesDataStore.setRepeatMode(mode)
     }
 
     private suspend fun ensureSongEntityExists(song: Song) {

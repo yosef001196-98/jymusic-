@@ -1,0 +1,124 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * JY Music design tokens.
+ * Every redesigned screen reads its colours, spacing, radii and type from here,
+ * so the look stays the same everywhere and only changes in one place.
+ */
+object JYColor {
+    /** True black: saves battery on AMOLED panels. */
+    val Background = Color(0xFF000000)
+    /** Raised cards, bottom bars, the mini player. */
+    val Surface = Color(0xFF101010)
+    val SurfaceHigh = Color(0xFF181818)
+    val SurfaceHighest = Color(0xFF232323)
+    /** 12% white: the only border weight in the app. */
+    val Hairline = Color(0x1FFFFFFF)
+    /** Single accent of the app: active state, progress, liked heart. */
+    val Accent = Color(0xFF1ED760)
+    val AccentDim = Color(0xFF169C46)
+    /** 16% accent: chips and soft highlights. */
+    val AccentWash = Color(0x291ED760)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFB3B3B3)
+    val TextTertiary = Color(0xFF6E6E6E)
+    val OnAccent = Color(0xFF000000)
+    /** Unplayed part of a progress bar. */
+    val TrackInactive = Color(0xFF3A3A3A)
+}
+
+/** Spacing scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 dp. Nothing in between. */
+object JYSpace {
+    val xs = 4.dp
+    val s = 8.dp
+    val m = 12.dp
+    val l = 16.dp
+    val xl = 20.dp
+    val xxl = 24.dp
+    val xxxl = 32.dp
+}
+
+/** Corner radii. Square album art, soft cards, pills for chips. */
+object JYRadius {
+    val art = 16.dp
+    val card = 12.dp
+    val mini = 14.dp
+    val sheet = 24.dp
+    val pill = 999.dp
+}
+
+/** Fixed control sizes so the transport row lines up on every phone. */
+object JYSize {
+    val topBar = 56.dp
+    val iconSmall = 20.dp
+    val icon = 24.dp
+    val iconLarge = 28.dp
+    val touch = 44.dp
+    val playButton = 72.dp
+    val playIcon = 32.dp
+    val miniArt = 44.dp
+    val progressHeight = 4.dp
+    val miniProgressHeight = 2.dp
+}
+
+/** Type scale: one family, weight and size carry the hierarchy. */
+object JYType {
+    /** Screen titles, e.g. the song name on Now Playing. */
+    val Display = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.4).sp
+    )
+    /** Secondary line under the song name. */
+    val Artist = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 20.sp
+    )
+    /** Section headers inside lists. */
+    val Section = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp
+    )
+    /** Track row title. */
+    val RowTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 18.sp
+    )
+    /** Track row artist, time labels. */
+    val RowMeta = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    )
+    /** "PLAYING FROM PLAYLIST" style overline. */
+    val Overline = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 1.4.sp
+    )
+    /** Labels under the quick action icons. */
+    val Caption = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontWeight = FontWeight.Medium,
+        fontSize = 10.sp,
+        lineHeight = 14.sp
+    )
+}
