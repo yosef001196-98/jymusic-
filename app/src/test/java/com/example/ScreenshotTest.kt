@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,10 +24,14 @@ import com.example.data.lyrics.LyricsStatus
 import com.example.data.media.PlayerState
 import com.example.data.model.Song
 import com.example.ui.components.LyricsScreen
+import com.example.ui.components.MiniPlayer
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
+import com.example.ui.theme.DefaultPalette
+import com.example.ui.theme.JyPalette
+import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.PitchBlack
 import com.example.ui.viewmodel.AutoLyricsUiState
 import java.io.File
@@ -85,6 +90,179 @@ class ScreenshotTest {
             File(dir(), "${name}_error.txt").writeText(e.stackTraceToString())
         }
     }
+
+    /** Renders one screen with a given palette, so two themes can be compared on the same layout. */
+    private fun shootTheme(name: String, palette: JyPalette, content: @Composable () -> Unit) {
+        shoot(name) {
+            CompositionLocalProvider(LocalJyPalette provides palette) { content() }
+        }
+    }
+
+    // ---------------------------------------------------------------- palette candidates
+
+    /** 1. The green on black that ships today. */
+    private val greenTheme = DefaultPalette
+
+    /** 2. Blue accent on near-black. */
+    private val blueTheme = DefaultPalette.copy(
+        background = Color(0xFF0A0C10),
+        surface = Color(0xFF12161D),
+        surfaceHigh = Color(0xFF1A1F28),
+        surfaceHighest = Color(0xFF242B36),
+        hairline = Color(0x1FFFFFFF),
+        accent = Color(0xFF4C9AFF),
+        accentDim = Color(0xFF3B7AD0),
+        accentWash = Color(0x294C9AFF),
+        textPrimary = Color(0xFFF2F5F9),
+        textSecondary = Color(0xFFAEB6C2),
+        textTertiary = Color(0xFF6B7480),
+        trackInactive = Color(0xFF2E3641)
+    )
+
+    /** 3. Violet accent on near-black. */
+    private val violetTheme = DefaultPalette.copy(
+        background = Color(0xFF0B0910),
+        surface = Color(0xFF141020),
+        surfaceHigh = Color(0xFF1D1830),
+        surfaceHighest = Color(0xFF272040),
+        hairline = Color(0x1FFFFFFF),
+        accent = Color(0xFFA78BFA),
+        accentDim = Color(0xFF8B6FE0),
+        accentWash = Color(0x29A78BFA),
+        textPrimary = Color(0xFFF4F1FB),
+        textSecondary = Color(0xFFB4ACCA),
+        textTertiary = Color(0xFF6E6683),
+        trackInactive = Color(0xFF2E2840)
+    )
+
+    /** 4. Graphite and off-white: low contrast, warm greys, for reading in the dark. */
+    private val graphiteTheme = DefaultPalette.copy(
+        background = Color(0xFF121314),
+        surface = Color(0xFF191A1C),
+        surfaceHigh = Color(0xFF212325),
+        surfaceHighest = Color(0xFF2A2D30),
+        hairline = Color(0x1AFFFFFF),
+        accent = Color(0xFFC8C4BC),
+        accentDim = Color(0xFFA8A49C),
+        accentWash = Color(0x29C8C4BC),
+        textPrimary = Color(0xFFE6E3DD),
+        textSecondary = Color(0xFFA8A59F),
+        textTertiary = Color(0xFF6F6D69),
+        onAccent = Color(0xFF141414),
+        trackInactive = Color(0xFF33363A)
+    )
+
+    // ---------------------------------------------------------------- screens
+
+    @Composable
+    private fun SongsSample() {
+        val palette = LocalJyPalette.current
+        Column(Modifier.fillMaxSize().background(palette.background)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 20.dp)) {
+                Text("Songs", color = palette.textPrimary, fontSize = 26.sp)
+            }
+            songs.forEachIndexed { i, s ->
+                SongItemRow(
+                    song = s, isPlaying = i == 2, isCurrent = i == 2,
+                    isSelecting = false, isSelected = false,
+                    onClick = {}, onLongClick = {}, onMenuClick = {}
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun NowPlayingSample() {
+        val palette = LocalJyPalette.current
+        Box(Modifier.fillMaxSize().background(palette.background)) {
+            NowPlayingSheet(
+                isVisible = true,
+                playerState = PlayerState(
+                    currentSong = songs[4],
+                    isPlaying = true,
+                    currentPositionMs = 67000,
+                    durationMs = 200000,
+                    queue = songs,
+                    queueIndex = 4
+                ),
+                onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                onOpenEqualizer = {}, onOpenQueue = {}
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- theme mockups
+
+    @Test
+    fun themeGreenSongs() = shootTheme("theme_green_songs", greenTheme) { SongsSample() }
+
+    @Test
+    fun themeBlueSongs() = shootTheme("theme_blue_songs", blueTheme) { SongsSample() }
+
+    @Test
+    fun themeVioletSongs() = shootTheme("theme_violet_songs", violetTheme) { SongsSample() }
+
+    @Test
+    fun themeGraphiteSongs() = shootTheme("theme_graphite_songs", graphiteTheme) { SongsSample() }
+
+    @Test
+    fun themeGreenNowPlaying() = shootTheme("theme_green_now_playing", greenTheme) { NowPlayingSample() }
+
+    @Test
+    fun themeBlueNowPlaying() = shootTheme("theme_blue_now_playing", blueTheme) { NowPlayingSample() }
+
+    @Test
+    fun themeVioletNowPlaying() = shootTheme("theme_violet_now_playing", violetTheme) { NowPlayingSample() }
+
+    @Test
+    fun themeGraphiteNowPlaying() = shootTheme("theme_graphite_now_playing", graphiteTheme) { NowPlayingSample() }
+
+    // ---------------------------------------------------------------- mini player variants
+
+    @Composable
+    private fun MiniPlayerSample(translucent: Boolean) {
+        val palette = LocalJyPalette.current
+        // A soft wash stands in for whatever the bar floats over, so a frosted bar reads as frosted.
+        Box(Modifier.fillMaxSize().background(palette.background)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 18.dp)) {
+                songs.take(4).forEachIndexed { i, s ->
+                    SongItemRow(
+                        song = s, isPlaying = false, isCurrent = i == 1,
+                        isSelecting = false, isSelected = false,
+                        onClick = {}, onLongClick = {}, onMenuClick = {}
+                    )
+                }
+            }
+            MiniPlayer(
+                playerState = PlayerState(
+                    currentSong = songs[4],
+                    isPlaying = true,
+                    currentPositionMs = 67000,
+                    durationMs = 200000,
+                    queue = songs,
+                    queueIndex = 4
+                ),
+                onExpand = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                translucent = translucent,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+            )
+        }
+    }
+
+    @Test
+    fun miniFloating() = shoot("mini_floating") {
+        CompositionLocalProvider(LocalJyPalette provides greenTheme) { MiniPlayerSample(translucent = false) }
+    }
+
+    @Test
+    fun miniFrosted() = shoot("mini_frosted") {
+        CompositionLocalProvider(LocalJyPalette provides greenTheme) { MiniPlayerSample(translucent = true) }
+    }
+
+    // ---------------------------------------------------------------- existing shots
 
     @Test
     fun songsList() {
