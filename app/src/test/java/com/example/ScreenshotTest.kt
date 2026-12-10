@@ -120,7 +120,8 @@ class ScreenshotTest {
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
                 SelectionActionBar(
-                    onAddTo = {}, onPlayNext = {}, onShare = {}, onHide = {}, onDelete = {},
+                    onLike = {}, onPlayNext = {}, onAddTo = {}, onEdit = {},
+                    onShare = {}, onHide = {}, onDelete = {},
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
