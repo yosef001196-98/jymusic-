@@ -103,7 +103,8 @@ fun NowPlayingSheet(
     onOptionsClick: () -> Unit,
     onOpenLyrics: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
-    onOpenEqualizer: () -> Unit = {}
+    onOpenEqualizer: () -> Unit = {},
+    onOpenQueue: () -> Unit = {}
 ) {
     BackHandler(enabled = isVisible) { onClose() }
 
@@ -136,7 +137,8 @@ fun NowPlayingSheet(
                 onOptionsClick = onOptionsClick,
                 onOpenLyrics = onOpenLyrics,
                 onOpenSleepTimer = onOpenSleepTimer,
-                onOpenEqualizer = onOpenEqualizer
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenQueue = onOpenQueue
             )
         }
     }
@@ -159,7 +161,8 @@ private fun NowPlayingContent(
     onOptionsClick: () -> Unit,
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onOpenEqualizer: () -> Unit
+    onOpenEqualizer: () -> Unit,
+    onOpenQueue: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -305,7 +308,8 @@ private fun NowPlayingContent(
                 onOpenSpeed = onOpenSpeed,
                 onOpenSleepTimer = onOpenSleepTimer,
                 onOpenLyrics = onOpenLyrics,
-                onOpenEqualizer = onOpenEqualizer
+                onOpenEqualizer = onOpenEqualizer,
+                onOpenQueue = onOpenQueue
             )
 
             Spacer(Modifier.height(JYSpace.l))
@@ -795,7 +799,8 @@ private fun QuickActionsRow(
     onOpenSpeed: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenLyrics: () -> Unit,
-    onOpenEqualizer: () -> Unit
+    onOpenEqualizer: () -> Unit,
+    onOpenQueue: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -815,6 +820,13 @@ private fun QuickActionsRow(
             highlighted = sleepMinutes != null,
             onClick = onOpenSleepTimer,
             testTag = "sleep_timer_button"
+        )
+        QuickAction(
+            icon = JYIcons.Queue,
+            label = "Queue",
+            highlighted = false,
+            onClick = onOpenQueue,
+            testTag = "queue_button"
         )
         QuickAction(
             icon = JYIcons.Lyrics,
