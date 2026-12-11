@@ -6,11 +6,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -32,6 +34,8 @@ class UserPreferencesDataStore(private val context: Context) {
     private val KEY_PRESERVE_PITCH = booleanPreferencesKey("preserve_pitch")
     private val KEY_SHUFFLE = booleanPreferencesKey("shuffle")
     private val KEY_REPEAT = stringPreferencesKey("repeat_mode")
+    private val KEY_LAST_SONG = stringPreferencesKey("last_song_id")
+    private val KEY_LAST_POSITION = longPreferencesKey("last_position_ms")
 
     val preferencesFlow: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
         UserPreferences(
@@ -48,6 +52,19 @@ class UserPreferencesDataStore(private val context: Context) {
             shuffle = prefs[KEY_SHUFFLE] ?: false,
             repeatMode = prefs[KEY_REPEAT] ?: "OFF"
         )
+    }
+
+    /** Where the last track stopped, so opening the app puts him back on it. */
+    suspend fun setLastPlayed(songId: String, positionMs: Long) {
+        context.dataStore.edit {
+            it[KEY_LAST_SONG] = songId
+            it[KEY_LAST_POSITION] = positionMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun lastPlayed(): Pair<String?, Long> {
+        val prefs = context.dataStore.data.first()
+        return prefs[KEY_LAST_SONG] to (prefs[KEY_LAST_POSITION] ?: 0L)
     }
 
     suspend fun setThemeMode(mode: String) {
