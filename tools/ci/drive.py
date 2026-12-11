@@ -133,13 +133,17 @@ def main():
         adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", remote)
     time.sleep(3)
     indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-                  "--projection", "_id:title:duration").stdout.strip()
+                  "--projection", "_id:title:size:duration:is_pending:is_music:relative_path").stdout.strip()
     with open(os.path.join(OUT, "mediastore.txt"), "w") as f:
         f.write(indexed)
     log("media store after the scan:\n%s" % indexed[:600])
 
     adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+
+    perms = adb("shell", "dumpsys", "package", PKG).stdout
+    granted = [line.strip() for line in perms.splitlines() if "READ_MEDIA_AUDIO" in line or "POST_NOTIFICATIONS" in line]
+    log("permissions: %s" % ("; ".join(granted[:4]) or "none listed"))
 
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", "%s/%s" % (PKG, ACTIVITY))
@@ -149,13 +153,21 @@ def main():
     root = dump("library")
     songs = find(root, r"tone\d")
     if not songs:
-        log("the scanned songs are not on screen yet; rescanning through the app")
-        rescan = find(root, r"rescan|scan")
-        if rescan:
-            tap(rescan[0], "rescan")
-            time.sleep(6)
+        log("no songs on screen yet; asking the app to scan from its own button")
+        scan_button = find(root, r"^Scan now$") or find(root, r"rescan")
+        if scan_button:
+            tap(scan_button[0], "scan now")
+            time.sleep(10)
+            shot("01c_after_scan")
             root = dump("library_after_rescan")
             songs = find(root, r"tone\d")
+    if not songs:
+        log("still empty; relaunching so the startup scan runs again")
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", "%s/%s" % (PKG, ACTIVITY))
+        time.sleep(10)
+        root = dump("library_after_relaunch")
+        songs = find(root, r"tone\d")
     if not songs:
         log("no songs found on screen: nothing can be played")
         shot("01b_library_empty")
@@ -224,6 +236,8 @@ def main():
         else:
             log("the song sheet has no ringtone row on screen")
 
+    with open(os.path.join(OUT, "app_log.txt"), "w") as f:
+        f.write(adb("shell", "logcat", "-d", "-s", "AndroidRuntime:E", "PlaybackService:V", "AudioScanner:V").stdout)
     with open(os.path.join(OUT, "logcat.txt"), "w") as f:
         f.write(adb("logcat", "-d").stdout)
     with open(os.path.join(OUT, "audio.txt"), "w") as f:
