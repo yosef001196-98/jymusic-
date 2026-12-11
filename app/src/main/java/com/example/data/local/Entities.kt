@@ -28,7 +28,24 @@ data class SongMetaEntity(
     val lyrics: String? = null,
     // A cover the user picked, stored as a file:// uri in the app's own folder. Null means album art.
     val artOverride: String? = null,
-    val isDemo: Boolean = false
+    val isDemo: Boolean = false,
+    // MediaStore's DATE_ADDED, so the library can be sorted newest first.
+    val dateAdded: Long = 0L
+)
+
+/**
+ * One row per play, so the most-played page can count the last 30 days instead of
+ * trusting a single running total. Additive: nothing else reads it.
+ */
+@Entity(
+    tableName = "play_events",
+    indices = [Index("playedAt"), Index("songId")]
+)
+data class PlayEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val songId: String,
+    val artist: String,
+    val playedAt: Long
 )
 
 @Entity(
