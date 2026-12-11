@@ -123,13 +123,20 @@ def main():
     log(adb("install", "-r", "-g", apk).stdout.strip())
 
     # The library is what the app scans, so real audio files have to exist on the phone.
-    for index, (seconds, hz) in enumerate(((14, 220), (11, 330), (9, 440)), start=1):
+    # Long enough to be music rather than a blip, and indexed through MediaProvider's own
+    # scan_file call, which is the path MediaScannerConnection uses on modern Android.
+    for index, (seconds, hz) in enumerate(((45, 220), (38, 330), (32, 440)), start=1):
         local = "/tmp/tone%d.wav" % index
         subprocess.run([sys.executable, "tools/ci/make_wav.py", local, str(seconds), str(hz)], check=True)
-        adb("push", local, "/sdcard/Music/tone%d.wav" % index)
-        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-            "-d", "file:///sdcard/Music/tone%d.wav" % index)
-    log("three audio files are on the device")
+        remote = "/sdcard/Music/tone%d.wav" % index
+        adb("push", local, remote)
+        adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", remote)
+    time.sleep(3)
+    indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
+                  "--projection", "_id:title:duration").stdout.strip()
+    with open(os.path.join(OUT, "mediastore.txt"), "w") as f:
+        f.write(indexed)
+    log("media store after the scan:\n%s" % indexed[:600])
 
     adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
