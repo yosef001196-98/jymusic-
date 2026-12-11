@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Drives JY Music on a real Android emulator through adb, and records what it saw.
+
+Every step is best-effort: a step that cannot find its control is written into the report and
+the run carries on, so one missing button never costs the screenshots. The run only fails when
+nothing played at all, which is the thing this job exists to prove.
+
+Evidence lands in ci-out/: screenshots, the UI dumps it acted on, media session state, the
+ringtone setting before and after, and verdict.txt.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+OUT = "ci-out"
+PKG = "com.aistudio.jymusic.mzkq"
+ACTIVITY = "com.example.MainActivity"
+REPORT = []
+
+
+def log(message):
+    line = "[%s] %s" % (time.strftime("%H:%M:%S"), message)
+    print(line, flush=True)
+    REPORT.append(line)
+
+
+def adb(*args, timeout=120):
+    return subprocess.run(["adb"] + list(args), capture_output=True, text=True, timeout=timeout)
+
+
+def shot(name):
+    png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=120).stdout
+    path = os.path.join(OUT, name + ".png")
+    with open(path, "wb") as f:
+        f.write(png)
+    log("screenshot %s (%d bytes)" % (name, len(png)))
+
+
+def dump(name="ui"):
+    adb("shell", "uiautomator", "dump", "/sdcard/%s.xml" % name)
+    local = os.path.join(OUT, "%s.xml" % name)
+    adb("pull", "/sdcard/%s.xml" % name, local)
+    try:
+        return ET.parse(local).getroot()
+    except Exception as e:
+        log("could not read the UI dump: %s" % e)
+        return None
+
+
+def find(root, pattern):
+    if root is None:
+        return []
+    hits = []
+    for node in root.iter("node"):
+        text = (node.get("text") or "") + " " + (node.get("content-desc") or "")
+        if re.search(pattern, text, re.IGNORECASE):
+            hits.append(node)
+    return hits
+
+
+def center(node):
+    numbers = re.findall(r"-?\d+", node.get("bounds") or "")
+    if len(numbers) < 4:
+        return None
+    x1, y1, x2, y2 = (int(n) for n in numbers[:4])
+    return ((x1 + x2) // 2, (y1 + y2) // 2)
+
+
+def tap(node, label=""):
+    point = center(node)
+    if not point:
+        log("no bounds for %s" % label)
+        return False
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+    log("tapped %s at %s" % (label or "control", point))
+    return True
+
+
+def long_press(node, label=""):
+    point = center(node)
+    if not point:
+        return False
+    adb("shell", "input", "swipe", str(point[0]), str(point[1]), str(point[0]), str(point[1]), "900")
+    log("long-pressed %s at %s" % (label or "control", point))
+    return True
+
+
+def media_session():
+    return adb("shell", "dumpsys", "media_session").stdout
+
+
+def playback_position(text):
+    match = re.search(r"position=(\d+)", text)
+    return int(match.group(1)) if match else -1
+
+
+def playing(text):
+    return "state=3" in text or "PLAYING" in text
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+
+    adb("wait-for-device")
+    for _ in range(60):
+        if adb("shell", "getprop", "sys.boot_completed").stdout.strip() == "1":
+            break
+        time.sleep(2)
+    log("device booted")
+
+    apk = None
+    for root, _, files in os.walk("app/build/outputs/apk/debug"):
+        for name in files:
+            if name.endswith(".apk"):
+                apk = os.path.join(root, name)
+    if not apk:
+        log("no APK was built")
+        return 2
+    log("installing %s" % apk)
+    log(adb("install", "-r", "-g", apk).stdout.strip())
+
+    # The library is what the app scans, so real audio files have to exist on the phone.
+    for index, (seconds, hz) in enumerate(((14, 220), (11, 330), (9, 440)), start=1):
+        local = "/tmp/tone%d.wav" % index
+        subprocess.run([sys.executable, "tools/ci/make_wav.py", local, str(seconds), str(hz)], check=True)
+        adb("push", local, "/sdcard/Music/tone%d.wav" % index)
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+            "-d", "file:///sdcard/Music/tone%d.wav" % index)
+    log("three audio files are on the device")
+
+    adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
+    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", "%s/%s" % (PKG, ACTIVITY))
+    time.sleep(8)
+    shot("01_library")
+
+    root = dump("library")
+    songs = find(root, r"tone\d")
+    if not songs:
+        log("the scanned songs are not on screen yet; rescanning through the app")
+        rescan = find(root, r"rescan|scan")
+        if rescan:
+            tap(rescan[0], "rescan")
+            time.sleep(6)
+            root = dump("library_after_rescan")
+            songs = find(root, r"tone\d")
+    if not songs:
+        log("no songs found on screen: nothing can be played")
+        shot("01b_library_empty")
+        return 3
+
+    tap(songs[0], "first song")
+    time.sleep(6)
+    shot("02_now_playing")
+
+    state = media_session()
+    first = playback_position(state)
+    time.sleep(5)
+    state2 = media_session()
+    second = playback_position(state2)
+    with open(os.path.join(OUT, "media_session.txt"), "w") as f:
+        f.write(state2)
+    log("media session: playing=%s position %s -> %s" % (playing(state2), first, second))
+    if not playing(state2) or second <= first:
+        log("playback did not start or did not advance")
+        adb("logcat", "-d")
+        return 4
+
+    # The player screen: the artist line is a way into that artist's tracks now.
+    root = dump("now_playing")
+    artist = find(root, r"^tone|Unknown")
+    if artist:
+        shot("03_now_playing_ui")
+        tap(artist[0], "artist line")
+        time.sleep(3)
+        shot("04_artist_page")
+
+    # Back to the library, then the most-played page: the play just made has to be counted.
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(2)
+    root = dump("library2")
+    top_tab = find(root, r"^Top$")
+    if top_tab:
+        tap(top_tab[0], "Top tab")
+        time.sleep(4)
+        shot("05_top_30_days")
+        top_dump = dump("top_page")
+        counted = find(top_dump, r"\d+ plays?")
+        log("most-played page shows counts: %s" % ("yes" if counted else "no"))
+
+    # Ringtone: the song sheet is reached by a long press on the row.
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(2)
+    root = dump("library3")
+    rows = find(root, r"tone\d")
+    before = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
+    log("ringtone before: %s" % before)
+    if rows:
+        long_press(rows[0], "song row")
+        time.sleep(3)
+        shot("06_song_sheet")
+        sheet = dump("sheet")
+        ring = find(sheet, r"ringtone")
+        if ring:
+            adb("shell", "appops", "set", PKG, "android:write_settings", "allow")
+            tap(ring[0], "set as ringtone")
+            time.sleep(4)
+            shot("07_after_ringtone")
+            after = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
+            log("ringtone after: %s" % after)
+            log("ringtone changed: %s" % ("yes" if after != before else "no"))
+        else:
+            log("the song sheet has no ringtone row on screen")
+
+    with open(os.path.join(OUT, "logcat.txt"), "w") as f:
+        f.write(adb("logcat", "-d").stdout)
+    with open(os.path.join(OUT, "audio.txt"), "w") as f:
+        f.write(adb("shell", "dumpsys", "audio").stdout)
+    return 0
+
+
+if __name__ == "__main__":
+    code = main()
+    with open(os.path.join(OUT, "verdict.txt"), "w") as f:
+        f.write("\n".join(REPORT) + "\n\nexit=%d\n" % code)
+    print("exit=%d" % code)
+    sys.exit(code)
