@@ -43,6 +43,9 @@ import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.JYRadius
 import com.example.ui.theme.JYSize
 import com.example.ui.theme.JYSpace
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Persistent mini player, Spotify shape with Lark Player behaviour:
@@ -263,18 +266,21 @@ fun MiniPlayer(
 
         // Progress line pinned to the bottom edge of the card.
         if (showProgress) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(JYSize.miniProgressHeight)
-                    .background(palette.trackInactive)
-            ) {
+            // Left-to-right like the full seek bar, so the line fills the same way in Arabic.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .background(palette.accent)
-                )
+                        .fillMaxWidth()
+                        .height(JYSize.miniProgressHeight)
+                        .background(palette.trackInactive)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .fillMaxHeight()
+                            .background(palette.accent)
+                    )
+                }
             }
         }
     }
