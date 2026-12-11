@@ -179,7 +179,7 @@ private fun NowPlayingContent(
     // The cover art picks the ambient colour behind the screen, and it eases into the next
     // track's colour instead of snapping.
     var ambientTarget by remember { mutableStateOf(palette.accent) }
-    val ambient by androidx.compose.animation.core.animateColorAsState(
+    val ambient by androidx.compose.animation.animateColorAsState(
         targetValue = ambientTarget,
         animationSpec = tween(durationMillis = 650),
         label = "ambientColour"
