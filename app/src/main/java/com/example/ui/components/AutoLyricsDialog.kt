@@ -229,7 +229,8 @@ internal fun LyricsScreen(
                         onSeek = onSeek,
                         onSearch = onSearchAgain,
                         onTitle = onSearchTitle,
-                        onArtist = onSearchArtist
+                        onArtist = onSearchArtist,
+                        onEdit = onEdit
                     )
                 }
             }
@@ -258,7 +259,6 @@ internal fun LyricsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Actions(
                 state = state,
-                onEdit = onEdit,
                 onWrongSong = onWrongSong,
                 onRetry = onRetry
             )
@@ -383,7 +383,8 @@ private fun AutoBody(
     onSeek: ((Long) -> Unit)?,
     onSearch: () -> Unit,
     onTitle: (String) -> Unit,
-    onArtist: (String) -> Unit
+    onArtist: (String) -> Unit,
+    onEdit: () -> Unit
 ) {
     val auto = state.auto
 
@@ -428,7 +429,7 @@ private fun AutoBody(
                     // "Wrong song?" was tapped: keep the lyrics on screen and offer the
                     // manual search underneath.
                     Spacer(modifier = Modifier.height(8.dp))
-                    SearchFields(state, onSearch, onTitle, onArtist)
+                    SearchFields(state, onSearch, onTitle, onArtist, onEdit)
                 }
             }
 
@@ -450,7 +451,7 @@ private fun AutoBody(
                         "أو اكتب الكلمات بإيدك."
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                SearchFields(state, onSearch, onTitle, onArtist)
+                SearchFields(state, onSearch, onTitle, onArtist, onEdit)
             }
 
             LyricsStatus.ERROR -> Column(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -476,7 +477,8 @@ private fun SearchFields(
     state: AutoLyricsUiState,
     onSearch: () -> Unit,
     onTitle: (String) -> Unit,
-    onArtist: (String) -> Unit
+    onArtist: (String) -> Unit,
+    onEdit: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -498,16 +500,25 @@ private fun SearchFields(
             shape = RoundedCornerShape(12.dp),
             colors = fieldColors()
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Button(
-            onClick = onSearch,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen, contentColor = PitchBlack),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth()
+        Spacer(modifier = Modifier.height(2.dp))
+        // The full-width green button that used to sit here repeated the same action as
+        // "wrong song?" with the same words, so searching is a compact action now, and the
+        // manual editor lives beside it where it belongs.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("دوّر تاني", fontWeight = FontWeight.Bold)
+            TextButton(onClick = onSearch) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = BrandGreen, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("دوّر بالاسم ده", color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("عدّل بإيدك", color = TextSecondary, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -582,8 +593,8 @@ private fun LyricsList(
             )
             val lineColor by animateColorAsState(
                 targetValue = when {
-                    isActive -> TextPrimary
-                    activeIndex >= 0 -> TextSecondary
+                    isActive -> BrandGreen
+                    activeIndex >= 0 -> TextPrimary
                     else -> TextPrimary
                 },
                 animationSpec = tween(durationMillis = 220),
@@ -597,14 +608,14 @@ private fun LyricsList(
                         if (onSeek != null && line.isTimed) Modifier.clickable { onSeek(line.startMs) }
                         else Modifier
                     )
-                    .padding(vertical = 7.dp)
+                    .padding(vertical = 6.dp)
             ) {
                 Text(
                     text = line.text,
                     color = lineColor,
-                    fontSize = (15f + 6f * emphasis).sp,
-                    lineHeight = (22f + 8f * emphasis).sp,
-                    fontWeight = if (emphasis > 0.5f) FontWeight.ExtraBold else FontWeight.Normal
+                    fontSize = (14f + 4f * emphasis).sp,
+                    lineHeight = (20f + 6f * emphasis).sp,
+                    fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal
                 )
                 if (showTranslation) {
                     val translated = translation?.getOrNull(index)
@@ -650,29 +661,23 @@ private fun CenteredNote(title: String, body: String) {
 @Composable
 private fun Actions(
     state: AutoLyricsUiState,
-    onEdit: () -> Unit,
     onWrongSong: () -> Unit,
     onRetry: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("عدّل بإيدك", color = TextSecondary, fontSize = 12.sp)
-            }
-            TextButton(onClick = onRetry) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("حدّث", color = TextSecondary, fontSize = 12.sp)
-            }
-            TextButton(onClick = onWrongSong) {
-                Text("مش دي الأغنية؟", color = TextSecondary, fontSize = 12.sp)
-            }
+    // Only the two real actions live down here. Editing by hand belongs with the fields that
+    // appear once the song turns out to be wrong, not in the everyday row.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onRetry) {
+            Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("حدّث", color = TextSecondary, fontSize = 12.sp)
+        }
+        TextButton(onClick = onWrongSong) {
+            Text("مش دي الأغنية؟", color = TextSecondary, fontSize = 12.sp)
         }
     }
 }
