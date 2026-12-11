@@ -808,6 +808,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 if (playerState.currentSong != null && !isNowPlayingExpanded && !isSelecting) {
                     MiniPlayer(
                         playerState = playerState,
+                        translucent = false,
                         onExpand = { viewModel.setNowPlayingExpanded(true) },
                         onTogglePlay = { viewModel.togglePlayPause() },
                         onNext = { viewModel.playNext() },
