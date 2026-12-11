@@ -104,7 +104,7 @@ fun SongItemRow(
 
         // Thumbnail Art. A track with no cover of its own gets a tint of its own instead of a
         // flat grey square, so a list of them still reads as a row of different songs.
-        val thumbTint = remember(song.id, song.title) { placeholderTint(song.id + song.title) }
+        val thumbTint = remember(song.id) { placeholderTint(song.id) }
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -169,9 +169,26 @@ fun SongItemRow(
     }
 }
 
-/** A steady colour per track, taken from its own id and title so it never changes between runs. */
+/** A steady colour per track, worked out from its own id so it never changes between runs. */
 private fun placeholderTint(seed: String): androidx.compose.ui.graphics.Color {
     val hash = seed.fold(17) { acc, c -> acc * 31 + c.code }
-    val hue = ((hash % 360) + 360) % 360
-    return androidx.compose.ui.graphics.Color.hsv(hue.toFloat(), 0.45f, 0.95f)
+    val hue = (((hash % 360) + 360) % 360) / 360f
+    // Straight hue to rgb, no colour-space helpers: one value in, one stable colour out.
+    val h = hue * 6f
+    val sector = h.toInt()
+    val f = h - sector
+    val q = 1f - f
+    val (r, g, b) = when (sector % 6) {
+        0 -> Triple(1f, f, 0f)
+        1 -> Triple(q, 1f, 0f)
+        2 -> Triple(0f, 1f, f)
+        3 -> Triple(0f, q, 1f)
+        4 -> Triple(f, 0f, 1f)
+        else -> Triple(1f, 0f, q)
+    }
+    return androidx.compose.ui.graphics.Color(
+        red = 0.25f + r * 0.55f,
+        green = 0.25f + g * 0.55f,
+        blue = 0.25f + b * 0.55f
+    )
 }
