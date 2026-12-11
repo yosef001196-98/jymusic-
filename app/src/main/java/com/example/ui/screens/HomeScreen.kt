@@ -1126,11 +1126,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
 }
 
 /**
- * The explicit rescan action: walks the device, adds every audio file it finds and refreshes the
- * library. Sits in the All Songs header so it is visible without opening a menu.
- */
-@Composable
-/**
  * One tap cycles the songs list: A-Z, then newest, then most played. The label always says
  * which order is showing, so a tap never has to be remembered.
  */
@@ -1169,6 +1164,11 @@ private fun LibrarySortButton(
     }
 }
 
+/**
+ * The explicit rescan action: walks the device, adds every audio file it finds and refreshes the
+ * library. Sits in the All Songs header so it is visible without opening a menu.
+ */
+@Composable
 private fun RescanLibraryButton(
     isScanning: Boolean,
     onClick: () -> Unit
