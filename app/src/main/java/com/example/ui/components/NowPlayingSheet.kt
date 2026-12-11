@@ -1,21 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.ui.graphics.toPixelMap
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.ImageBitmap
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.animation.core.animateColorAsState
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,9 +11,12 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -197,13 +185,9 @@ private fun NowPlayingContent(
         animationSpec = tween(durationMillis = 650),
         label = "ambientColour"
     )
-    val artBitmap = rememberArtBitmap(song.albumArtUri ?: "")
-    LaunchedEffect(song.albumArtUri, artBitmap) {
+    LaunchedEffect(song.albumArtUri) {
         val art = song.albumArtUri
-        if (artBitmap != null) {
-            // Already in hand: no second load, and the colour is right on the first frame.
-            ambientTarget = averageColour(artBitmap)
-        } else if (art.isNullOrEmpty()) {
+        if (art.isNullOrEmpty()) {
             ambientTarget = palette.accent
         } else {
             try {
@@ -297,8 +281,6 @@ private fun NowPlayingContent(
                     song = song,
                     side = side,
                     ambient = ambient,
-                    positionMs = playerState.currentPositionMs,
-                    artBitmap = artBitmap,
                     onNext = onNext,
                     onPrevious = onPrevious,
                     onTogglePlay = onTogglePlay,
@@ -306,21 +288,12 @@ private fun NowPlayingContent(
                 )
             }
 
-            AnimatedContent(
-                targetState = song,
-                transitionSpec = {
-                    (slideInHorizontally(animationSpec = tween(260)) { it / 5 } + fadeIn(tween(260))) togetherWith
-                        (slideOutHorizontally(animationSpec = tween(200)) { -it / 5 } + fadeOut(tween(200)))
-                },
-                label = "title_change"
-            ) { shown ->
-                TitleRow(
-                    song = shown,
-                    onToggleLike = onToggleLike,
-                    onAddToPlaylist = onAddToPlaylist,
-                    hapticTick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
-                )
-            }
+            TitleRow(
+                song = song,
+                onToggleLike = onToggleLike,
+                onAddToPlaylist = onAddToPlaylist,
+                hapticTick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
+            )
 
             Spacer(Modifier.height(JYSpace.m))
 
@@ -452,74 +425,11 @@ private fun TopBar(
     }
 }
 
-/** The cover's overall colour, lifted a little so it reads as a colour rather than mud. */
-private fun averageColour(image: ImageBitmap): Color {
-    val pixels = image.toPixelMap()
-    var r = 0f
-    var g = 0f
-    var b = 0f
-    var count = 0
-    val stepX = (pixels.width / 12).coerceAtLeast(1)
-    val stepY = (pixels.height / 12).coerceAtLeast(1)
-    var y = 0
-    while (y < pixels.height) {
-        var x = 0
-        while (x < pixels.width) {
-            val c = pixels[x, y]
-            r += c.red
-            g += c.green
-            b += c.blue
-            count++
-            x += stepX
-        }
-        y += stepY
-    }
-    if (count == 0) return Color.Gray
-    return Color(
-        red = (r / count * 1.25f).coerceIn(0f, 1f),
-        green = (g / count * 1.25f).coerceIn(0f, 1f),
-        blue = (b / count * 1.25f).coerceIn(0f, 1f)
-    )
-}
-
-/**
- * The cover as a bitmap small enough to draw in slices. A file on disk is read straight away so
- * the picture is there in the same frame; a gallery uri is read off the main thread.
- */
-@Composable
-private fun rememberArtBitmap(uri: String): ImageBitmap? {
-    val isFile = uri.startsWith("file:")
-    val fromFile = if (isFile) {
-        remember(uri) { decodeSmallBitmap(uri) }
-    } else {
-        null
-    }
-    var fromProvider by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
-    if (!isFile) {
-        LaunchedEffect(uri) {
-            fromProvider = withContext(Dispatchers.IO) { decodeSmallBitmap(uri) }
-        }
-    }
-    return fromFile ?: fromProvider
-}
-
-private fun decodeSmallBitmap(uri: String): ImageBitmap? = runCatching {
-    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"), bounds)
-    var sample = 1
-    val longest = maxOf(bounds.outWidth, bounds.outHeight)
-    while (longest / sample > 512) sample *= 2
-    val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-    android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"), options)?.asImageBitmap()
-}.getOrNull()
-
 @Composable
 private fun Artwork(
     song: Song,
     side: androidx.compose.ui.unit.Dp,
     ambient: Color,
-    positionMs: Long,
-    artBitmap: ImageBitmap?,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -528,10 +438,6 @@ private fun Artwork(
     val palette = LocalJyPalette.current
     val haptic = LocalHapticFeedback.current
     var dragX by remember(song.id) { mutableFloatStateOf(0f) }
-
-    // A tap gives the cover a small zoom and back, so pressing it feels like it did something.
-    val pressScale = remember { Animatable(1f) }
-    val scope = rememberCoroutineScope()
     val settle by animateFloatAsState(
         targetValue = dragX,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
@@ -541,11 +447,7 @@ private fun Artwork(
     Box(
         modifier = Modifier
             .size(side)
-            .graphicsLayer {
-                translationX = settle
-                scaleX = pressScale.value
-                scaleY = pressScale.value
-            }
+            .graphicsLayer { translationX = settle }
             .shadow(24.dp, RoundedCornerShape(JYRadius.art), spotColor = ambient)
             .clip(RoundedCornerShape(JYRadius.art))
             .background(palette.surfaceHighest)
@@ -571,45 +473,19 @@ private fun Artwork(
             }
             .pointerInput(song.id) {
                 detectTapGestures(
-                    onTap = {
-                        scope.launch {
-                            pressScale.animateTo(1.04f, tween(90))
-                            pressScale.animateTo(1f, tween(170))
-                        }
-                        onTogglePlay()
-                    },
+                    onTap = { onTogglePlay() },
                     onDoubleTap = { onToggleLike(song) }
                 )
             },
         contentAlignment = Alignment.Center
     ) {
         if (!song.albumArtUri.isNullOrEmpty()) {
-            if (artBitmap != null) {
-                // Thin horizontal slices, each nudged by a fraction of a percent with the audio,
-                // so the cover breathes instead of sitting dead still. Small enough to stay calm.
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val slices = 12
-                    val sliceHeight = size.height / slices
-                    val amplitude = size.width * 0.012f
-                    val phase = positionMs / 900f
-                    val target = IntSize(size.width.toInt(), size.height.toInt())
-                    for (i in 0 until slices) {
-                        val dx = kotlin.math.sin(phase + i * 0.45f) * amplitude
-                        clipRect(0f, i * sliceHeight, size.width, (i + 1) * sliceHeight) {
-                            translate(dx, 0f) {
-                                drawImage(image = artBitmap, dstSize = target)
-                            }
-                        }
-                    }
-                }
-            } else {
-                AsyncImage(
-                    model = song.albumArtUri,
-                    contentDescription = song.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            AsyncImage(
+                model = song.albumArtUri,
+                contentDescription = song.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             Icon(
                 imageVector = JYIcons.MusicNote,
