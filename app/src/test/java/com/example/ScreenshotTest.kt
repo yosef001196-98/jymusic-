@@ -31,6 +31,16 @@ import com.example.data.media.PlayerState
 import com.example.data.model.Song
 import com.example.ui.components.HomeHeader
 import com.example.ui.components.LyricsScreen
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.PlaybackHealthDialog
 import com.example.ui.components.NowPlayingSheet
@@ -509,6 +519,82 @@ class ScreenshotTest {
             }
         }
     }
+
+    /**
+     * Mockups of the cleaned-up lyrics sheet, three looks, for choosing only.
+     * Drawn with the app's own colours and type on the same harness as the earlier mockups.
+     */
+    @Composable
+    private fun LyricsMockup(style: Int) {
+        val palette = LocalJyPalette.current
+        val lines = listOf(
+            "To Sherlock Holmes she is always the woman",
+            "I have seldom heard him mention her",
+            "In his eyes she eclipses the whole of her sex",
+            "It was not that he felt any emotion akin to love",
+            "All emotions were abhorrent to his cold mind",
+            "He was the most perfect reasoning machine"
+        )
+        val arabic = listOf(
+            "بالنسبة لشيرلوك هولمز هي دايما المراة",
+            "قليلا ما سمعته يذكرها",
+            "في عينيه هي بتحجب كل بنات جنسها",
+            "مش إنه كان حاسس بأي إحساس قريب من الحب",
+            "كل المشاعر كانت مقرفة لعقله البارد",
+            "كان أكمل ماكينة استنتاج"
+        )
+        val artSize = when (style) { 0 -> 300.dp; 1 -> 250.dp; else -> 140.dp }
+        val activeSize = when (style) { 0 -> 18.sp; 1 -> 24.sp; else -> 20.sp }
+        Column(Modifier.fillMaxSize().background(palette.background).padding(horizontal = 24.dp)) {
+            Spacer(Modifier.height(26.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("...", color = palette.textSecondary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("v", color = palette.textPrimary, fontSize = 18.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier.size(artSize).align(Alignment.CenterHorizontally)
+                    .clip(RoundedCornerShape(18.dp)).background(palette.surfaceHigh)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("Medicine Bottle", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Unknown Artist", color = palette.textSecondary, fontSize = 12.sp)
+            Spacer(Modifier.height(16.dp))
+            lines.forEachIndexed { i, line ->
+                val active = i == 2
+                Text(
+                    text = line,
+                    color = if (active) palette.accent else palette.textPrimary,
+                    fontSize = if (active) activeSize else (activeSize.value * 0.78f).sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                )
+                Text(
+                    text = arabic[i],
+                    color = palette.textTertiary,
+                    fontSize = if (active) 13.sp else 11.sp,
+                    modifier = Modifier.padding(bottom = 9.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = palette.textSecondary, modifier = Modifier.size(22.dp))
+                Text("مش دي الأغنية؟", color = palette.textSecondary, fontSize = 13.sp)
+            }
+        }
+    }
+
+    @Test
+    fun lyricsCleanA() = shootTheme("lyrics_clean_a", greenTheme) { LyricsMockup(0) }
+
+    @Test
+    fun lyricsCleanB() = shootTheme("lyrics_clean_b", greenTheme) { LyricsMockup(1) }
+
+    @Test
+    fun lyricsCleanC() = shootTheme("lyrics_clean_c", greenTheme) { LyricsMockup(2) }
 
     // ---------------------------------------------------------------- existing shots
 
