@@ -47,6 +47,7 @@ class MusicRepository(
     private val database = AppDatabase.getDatabase(context)
     private val songMetaDao = database.songMetaDao()
     private val playlistDao = database.playlistDao()
+    private val playEventDao = database.playEventDao()
     private val scanner = AudioScanner(context)
     val preferencesDataStore = UserPreferencesDataStore(context)
 
@@ -167,6 +168,7 @@ class MusicRepository(
                         albumArtUri = song.albumArtUri,
                         folderName = song.folderName,
                         folderPath = song.folderPath,
+                        dateAdded = song.dateAdded,
                         isDemo = false
                     )
                 }
@@ -200,7 +202,22 @@ class MusicRepository(
 
     suspend fun recordSongPlayed(song: Song) = withContext(Dispatchers.IO) {
         ensureSongEntityExists(song)
-        songMetaDao.incrementPlayCount(song.id, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        songMetaDao.incrementPlayCount(song.id, now)
+        // One row per play, so the last-30-days page has real history to count.
+        runCatching {
+            playEventDao.insert(PlayEventEntity(songId = song.id, artist = song.artist, playedAt = now))
+            // Anything older than a year is never asked for, and the table should not grow forever.
+            playEventDao.deleteOlderThan(now - 365L * 24 * 60 * 60 * 1000)
+        }
+    }
+
+    suspend fun saveLastPlayed(songId: String, positionMs: Long) = withContext(Dispatchers.IO) {
+        preferencesDataStore.setLastPlayed(songId, positionMs)
+    }
+
+    suspend fun lastPlayed(): Pair<String?, Long> = withContext(Dispatchers.IO) {
+        preferencesDataStore.lastPlayed()
     }
 
     suspend fun saveLyrics(songId: String, lyrics: String) = withContext(Dispatchers.IO) {
@@ -391,6 +408,7 @@ class MusicRepository(
                     artOverride = song.artOverride,
                     folderName = song.folderName,
                     folderPath = song.folderPath,
+                    dateAdded = song.dateAdded,
                     isDemo = song.isDemo
                 )
             )
@@ -417,6 +435,7 @@ private fun SongMetaEntity.toSong(): Song = Song(
     folderPath = folderPath,
     playCount = playCount,
     lastPlayed = lastPlayed,
+    dateAdded = dateAdded,
     isLiked = isLiked,
     lyrics = lyrics,
     isDemo = isDemo
