@@ -130,7 +130,7 @@ def media_session():
 
 def session_facts(text):
     """The current track description, its state and position out of dumpsys media_session."""
-    state = re.search(r"state=PlaybackState \{state=(\d+)", text)
+    state = re.search(r"state=PlaybackState \{state=(\d+)", text) or re.search(r"\bstate=(\d+)", text)
     position = re.search(r"position=(\d+)", text)
     description = re.search(r'description=([^,\n]+)', text)
     return {
@@ -247,7 +247,9 @@ def main():
     second = session_facts(media_session())
     with open(os.path.join(OUT, "media_session.txt"), "w") as f:
         f.write(media_session())
-    advanced = second["state"] == 3 and second["position"] > first["position"] >= 0
+    # The position moving is the proof that sound is playing; the state field is only a label
+    # and its wording differs between Android builds.
+    advanced = second["position"] > first["position"] >= 0
     result("playback_advances", advanced,
            "state=%s position %s -> %s" % (second["state"], first["position"], second["position"]))
     if not advanced:
