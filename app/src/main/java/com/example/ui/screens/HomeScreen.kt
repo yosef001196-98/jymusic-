@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
@@ -325,6 +326,18 @@ fun HomeScreen(viewModel: MusicViewModel) {
         if (cur == null) playerState
         else playerState.copy(currentSong = cur.copy(isLiked = trackKey(cur) in likedKeys))
     }
+    // The songs tab order, remembered in preferences. Sorting here keeps the list itself
+    // untouched, so a re-sort never rescans or rebuilds anything.
+    val librarySort by viewModel.librarySort.collectAsState()
+    val songOrder = remember(librarySort) {
+        when (librarySort) {
+            "NEWEST" -> compareByDescending<Song> { it.dateAdded }.thenBy { it.title.lowercase() }
+            "MOST_PLAYED" -> compareByDescending<Song> { it.playCount }.thenBy { it.title.lowercase() }
+            else -> compareBy<Song> { it.title.lowercase() }
+        }
+    }
+    val sortedSongs = remember(allSongs, songOrder) { allSongs.sortedWith(songOrder) }
+
     val recentlyPlayedSongs = remember(allSongs) {
         allSongs.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed }.take(25)
     }
@@ -572,10 +585,27 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                     fontSize = 12.sp
                                                 )
                                             }
-                                            RescanLibraryButton(
-                                                isScanning = isScanning,
-                                                onClick = { requestScan() }
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                LibrarySortButton(
+                                                    sort = librarySort,
+                                                    onClick = {
+                                                        viewModel.setLibrarySort(
+                                                            when (librarySort) {
+                                                                "A_Z" -> "NEWEST"
+                                                                "NEWEST" -> "MOST_PLAYED"
+                                                                else -> "A_Z"
+                                                            }
+                                                        )
+                                                    }
+                                                )
+                                                RescanLibraryButton(
+                                                    isScanning = isScanning,
+                                                    onClick = { requestScan() }
+                                                )
+                                            }
                                         }
                                     }
 
@@ -619,7 +649,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                         }
                                     }
 
-                                    items(allSongs, key = { it.id }) { song ->
+                                    items(sortedSongs, key = { it.id }) { song ->
                                         SongItemRow(
                                             song = song,
                                             isPlaying = playerState.isPlaying && playerState.currentSong?.id == song.id,
@@ -628,7 +658,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                             isSelected = selectedSongIds.contains(song.id),
                                             onClick = {
                                                 if (isSelecting) viewModel.toggleSongSelection(song.id)
-                                                else viewModel.playSong(song, allSongs)
+                                                else viewModel.playSong(song, sortedSongs)
                                             },
                                             onLongClick = { viewModel.startSelection(song.id) },
                                             onMenuClick = { viewModel.songForMenu.value = song },
@@ -1100,6 +1130,45 @@ fun HomeScreen(viewModel: MusicViewModel) {
  * library. Sits in the All Songs header so it is visible without opening a menu.
  */
 @Composable
+/**
+ * One tap cycles the songs list: A-Z, then newest, then most played. The label always says
+ * which order is showing, so a tap never has to be remembered.
+ */
+@Composable
+private fun LibrarySortButton(
+    sort: String,
+    onClick: () -> Unit
+) {
+    val label = when (sort) {
+        "NEWEST" -> "Newest"
+        "MOST_PLAYED" -> "Most played"
+        else -> "A-Z"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(SurfaceDark2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("library_sort_btn")
+    ) {
+        Icon(
+            imageVector = Icons.Default.SwapVert,
+            contentDescription = null,
+            tint = BrandGreen,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 private fun RescanLibraryButton(
     isScanning: Boolean,
     onClick: () -> Unit
