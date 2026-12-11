@@ -62,6 +62,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Renders key screens to PNG files that CI uploads as an artifact.
@@ -553,25 +555,32 @@ class ScreenshotTest {
         }
     }
 
-    /** The songs list: every row without its own cover gets a tint of its own. */
+    /**
+     * The same player with the app in Arabic, so the seek bar can be checked in the layout
+     * direction it is actually used in: the fill grows from the left, the dot rides its end,
+     * elapsed sits on the left and "-1:29" on the right.
+     */
     @Test
-    fun realAppSongsTints() = shoot("real_app_songs_tints") {
-        MyApplicationTheme {
-            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                    Text(
-                        "Songs",
-                        color = JYColor.TextPrimary,
-                        fontSize = 26.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp)
+    fun realAppNowPlayingRtl() = shoot("real_app_now_playing_rtl") {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            MyApplicationTheme {
+                Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                    NowPlayingSheet(
+                        isVisible = true,
+                        playerState = PlayerState(
+                            currentSong = track,
+                            isPlaying = true,
+                            currentPositionMs = 589_000,
+                            durationMs = 754_000,
+                            queue = listOf(track),
+                            queueIndex = 0
+                        ),
+                        onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                        onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                        onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                        onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                        onOpenEqualizer = {}, onOpenQueue = {}
                     )
-                    songs.forEachIndexed { i, s ->
-                        SongItemRow(
-                            song = s, isPlaying = false, isCurrent = i == 1,
-                            isSelecting = false, isSelected = false,
-                            onClick = {}, onLongClick = {}, onMenuClick = {}
-                        )
-                    }
                 }
             }
         }
