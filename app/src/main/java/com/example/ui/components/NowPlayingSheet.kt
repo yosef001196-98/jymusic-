@@ -176,12 +176,18 @@ private fun NowPlayingContent(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // The cover art picks the ambient colour behind the screen.
-    var ambient by remember { mutableStateOf(palette.accent) }
+    // The cover art picks the ambient colour behind the screen, and it eases into the next
+    // track's colour instead of snapping.
+    var ambientTarget by remember { mutableStateOf(palette.accent) }
+    val ambient by androidx.compose.animation.core.animateColorAsState(
+        targetValue = ambientTarget,
+        animationSpec = tween(durationMillis = 650),
+        label = "ambientColour"
+    )
     LaunchedEffect(song.albumArtUri) {
         val art = song.albumArtUri
         if (art.isNullOrEmpty()) {
-            ambient = palette.accent
+            ambientTarget = palette.accent
         } else {
             try {
                 val request = ImageRequest.Builder(context).data(art).allowHardware(false).build()
@@ -191,11 +197,11 @@ private fun NowPlayingContent(
                         val rgb = palette?.vibrantSwatch?.rgb
                             ?: palette?.dominantSwatch?.rgb
                             ?: palette?.mutedSwatch?.rgb
-                        if (rgb != null) ambient = Color(rgb)
+                        if (rgb != null) ambientTarget = Color(rgb)
                     }
                 }
             } catch (e: Exception) {
-                ambient = palette.accent
+                ambientTarget = palette.accent
             }
         }
     }
