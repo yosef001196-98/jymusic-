@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -177,18 +176,12 @@ private fun NowPlayingContent(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    // The cover art picks the ambient colour behind the screen, and it eases into the next
-    // track's colour instead of snapping.
-    var ambientTarget by remember { mutableStateOf(palette.accent) }
-    val ambient by animateColorAsState(
-        targetValue = ambientTarget,
-        animationSpec = tween(durationMillis = 650),
-        label = "ambientColour"
-    )
+    // The cover art picks the ambient colour behind the screen.
+    var ambient by remember { mutableStateOf(palette.accent) }
     LaunchedEffect(song.albumArtUri) {
         val art = song.albumArtUri
         if (art.isNullOrEmpty()) {
-            ambientTarget = palette.accent
+            ambient = palette.accent
         } else {
             try {
                 val request = ImageRequest.Builder(context).data(art).allowHardware(false).build()
@@ -198,11 +191,11 @@ private fun NowPlayingContent(
                         val rgb = palette?.vibrantSwatch?.rgb
                             ?: palette?.dominantSwatch?.rgb
                             ?: palette?.mutedSwatch?.rgb
-                        if (rgb != null) ambientTarget = Color(rgb)
+                        if (rgb != null) ambient = Color(rgb)
                     }
                 }
             } catch (e: Exception) {
-                ambientTarget = palette.accent
+                ambient = palette.accent
             }
         }
     }
