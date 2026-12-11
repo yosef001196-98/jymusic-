@@ -40,7 +40,8 @@ class AudioScanner(private val context: Context) {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.DISPLAY_NAME
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATE_ADDED
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             projectionList.add(MediaStore.MediaColumns.VOLUME_NAME)
@@ -78,6 +79,8 @@ class AudioScanner(private val context: Context) {
                 val albumIdColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val dataColumn = it.getColumnIndex(MediaStore.Audio.Media.DATA)
                 val displayNameColumn = it.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                // Seconds since the epoch in MediaStore; stored as milliseconds to match the rest.
+                val dateAddedColumn = it.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
                 val volumeColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     it.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
                 } else -1
@@ -155,6 +158,7 @@ class AudioScanner(private val context: Context) {
                             albumArtUri = albumArtUri,
                             folderName = folder,
                             folderPath = folderPath,
+                            dateAdded = if (dateAddedColumn >= 0) it.getLong(dateAddedColumn) * 1000L else 0L,
                             isDemo = false
                         )
                     )
