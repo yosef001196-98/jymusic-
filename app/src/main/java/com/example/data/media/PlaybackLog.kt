@@ -63,6 +63,7 @@ object PlaybackLog {
                 .edit().putString("last_stop", "$stamp  $reason").apply()
         } catch (_: Throwable) {
         }
+        PlaybackGuard.noteStop(context)
         log(context, "stop", reason)
     }
 
