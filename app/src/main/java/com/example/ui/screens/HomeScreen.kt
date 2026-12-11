@@ -1129,6 +1129,12 @@ fun HomeScreen(viewModel: MusicViewModel) {
         // called from here any more.
         if (showLyrics) {
             lyricsSong?.let { lyricsTarget ->
+                // The lyric timing offset is per track, so it is read when the screen opens.
+                var lyricOffset by remember(lyricsTarget.id) {
+                    mutableStateOf(
+                        com.example.data.local.LyricOffsetStore.get(appContext).offsetMs(lyricsTarget.id)
+                    )
+                }
                 AutoLyricsDialog(
                     song = lyricsTarget,
                     manualLyrics = lyricsTarget.lyrics,
@@ -1149,7 +1155,13 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         }
                     } else null,
                     fontScale = prefs.lyricFontScale,
-                    onFontScaleChange = { viewModel.setLyricFontScale(it) }
+                    onFontScaleChange = { viewModel.setLyricFontScale(it) },
+                    offsetMs = lyricOffset,
+                    onOffsetChange = { newOffset ->
+                        lyricOffset = newOffset
+                        com.example.data.local.LyricOffsetStore.get(appContext)
+                            .setOffsetMs(lyricsTarget.id, newOffset)
+                    }
                 )
             }
         }

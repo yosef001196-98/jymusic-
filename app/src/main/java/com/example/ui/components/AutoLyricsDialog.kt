@@ -103,7 +103,9 @@ fun AutoLyricsDialog(
     onSaveManualLyrics: (String) -> Unit,
     onSeek: ((Long) -> Unit)? = null,
     fontScale: Float = 1f,
-    onFontScaleChange: (Float) -> Unit = {}
+    onFontScaleChange: (Float) -> Unit = {},
+    offsetMs: Int = 0,
+    onOffsetChange: (Int) -> Unit = {}
 ) {
     val viewModel: AutoLyricsViewModel = viewModel(
         key = "auto-lyrics-${song.id}",
@@ -130,7 +132,9 @@ fun AutoLyricsDialog(
             onSearchArtist = viewModel::updateSearchArtist,
             onSeek = onSeek,
             fontScale = fontScale,
-            onFontScaleChange = onFontScaleChange
+            onFontScaleChange = onFontScaleChange,
+            offsetMs = offsetMs,
+            onOffsetChange = onOffsetChange
         )
     }
 
@@ -168,7 +172,9 @@ internal fun LyricsScreen(
     onSearchArtist: (String) -> Unit,
     onSeek: ((Long) -> Unit)?,
     fontScale: Float = 1f,
-    onFontScaleChange: (Float) -> Unit = {}
+    onFontScaleChange: (Float) -> Unit = {},
+    offsetMs: Int = 0,
+    onOffsetChange: (Int) -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -239,7 +245,8 @@ internal fun LyricsScreen(
                         onTitle = onSearchTitle,
                         onArtist = onSearchArtist,
                         onEdit = onEdit,
-                        fontScale = fontScale
+                        fontScale = fontScale,
+                        offsetMs = offsetMs
                     )
                 }
             }
@@ -271,7 +278,9 @@ internal fun LyricsScreen(
                 onWrongSong = onWrongSong,
                 onRetry = onRetry,
                 fontScale = fontScale,
-                onFontScaleChange = onFontScaleChange
+                onFontScaleChange = onFontScaleChange,
+                offsetMs = offsetMs,
+                onOffsetChange = onOffsetChange
             )
         }
         }
@@ -396,7 +405,8 @@ private fun AutoBody(
     onTitle: (String) -> Unit,
     onArtist: (String) -> Unit,
     onEdit: () -> Unit,
-    fontScale: Float = 1f
+    fontScale: Float = 1f,
+    offsetMs: Int = 0
 ) {
     val auto = state.auto
 
@@ -418,8 +428,13 @@ private fun AutoBody(
                     if (auto.lines.isNotEmpty()) auto.lines
                     else LrcParser.parsePlain(auto.plainLyrics)
                 }
-                val activeIndex = remember(positionMs, lines) {
-                    if (positionMs != null && auto.isTimed) LrcParser.activeIndex(lines, positionMs) else -1
+                val activeIndex = remember(positionMs, lines, offsetMs) {
+                    if (positionMs != null && auto.isTimed) {
+                        // The offset only moves the words, never the music.
+                        LrcParser.activeIndex(lines, positionMs + offsetMs)
+                    } else {
+                        -1
+                    }
                 }
                 SourceRow(
                     source = auto.source,
@@ -686,10 +701,13 @@ private fun Actions(
     onWrongSong: () -> Unit,
     onRetry: () -> Unit,
     fontScale: Float = 1f,
-    onFontScaleChange: (Float) -> Unit = {}
+    onFontScaleChange: (Float) -> Unit = {},
+    offsetMs: Int = 0,
+    onOffsetChange: (Int) -> Unit = {}
 ) {
     // Only the two real actions live down here. Editing by hand belongs with the fields that
     // appear once the song turns out to be wrong, not in the everyday row.
+    Column(modifier = Modifier.fillMaxWidth()) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -726,6 +744,44 @@ private fun Actions(
                 fontSize = 12.sp
             )
         }
+    }
+
+    // Lyric timing: when the words run ahead of or behind the music, this moves them in half
+    // second steps. The value is per track and remembered.
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "توقيت الكلمات",
+            color = TextTertiary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(end = 6.dp)
+        )
+        TextButton(
+            onClick = { onOffsetChange(offsetMs - 500) },
+            enabled = offsetMs > -5000,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.testTag("lyrics_offset_back")
+        ) {
+            Text("−0.5s", color = if (offsetMs > -5000) TextSecondary else TextTertiary, fontSize = 11.sp)
+        }
+        Text(
+            text = String.format(java.util.Locale.US, "%+.1fs", offsetMs / 1000f),
+            color = if (offsetMs == 0) TextTertiary else BrandGreen,
+            fontSize = 12.sp,
+            modifier = Modifier.testTag("lyrics_offset_value")
+        )
+        TextButton(
+            onClick = { onOffsetChange(offsetMs + 500) },
+            enabled = offsetMs < 5000,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.testTag("lyrics_offset_forward")
+        ) {
+            Text("+0.5s", color = if (offsetMs < 5000) TextSecondary else TextTertiary, fontSize = 11.sp)
+        }
+    }
     }
 }
 

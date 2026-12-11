@@ -55,6 +55,9 @@ class AudioPlayerManager(
     // A restore request that arrives before the service is bound.
     private var pendingPrepare: Triple<Song, List<Song>?, Long>? = null
 
+    // A whole saved queue that arrives before the service is bound.
+    private var pendingQueue: Triple<List<Song>, Int, Long>? = null
+
     // Settings restored from DataStore, applied as soon as the service is connected.
     private var pendingRestore: (PlaybackService) -> Unit = {}
 
@@ -72,6 +75,10 @@ class AudioPlayerManager(
                 }
                 pendingRestore(s)
                 pendingRestore = {}
+                pendingQueue?.let { (queue, index, position) ->
+                    pendingQueue = null
+                    s.prepareQueue(queue, index, position)
+                }
                 pendingPrepare?.let { (song, playlist, position) ->
                     pendingPrepare = null
                     s.prepareSong(song, playlist, position)
@@ -152,6 +159,16 @@ class AudioPlayerManager(
             service.prepareSong(song, playlist, positionMs)
         } else {
             pendingPrepare = Triple(song, playlist, positionMs)
+        }
+    }
+
+    /** Puts a saved queue back, paused, at the track and position it stopped at. */
+    fun prepareQueue(queue: List<Song>, index: Int, positionMs: Long) {
+        val service = playbackService
+        if (service != null) {
+            service.prepareQueue(queue, index, positionMs)
+        } else {
+            pendingQueue = Triple(queue, index, positionMs)
         }
     }
 

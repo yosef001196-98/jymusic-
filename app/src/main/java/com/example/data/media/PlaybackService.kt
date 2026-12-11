@@ -338,6 +338,14 @@ class PlaybackService : MediaSessionService() {
         if (player.isPlaying) player.pause() else player.play()
     }
 
+    /** Puts a whole saved queue back, paused, at the track and position it stopped at. */
+    fun prepareQueue(queue: List<Song>, index: Int, startPositionMs: Long = 0L) {
+        if (queue.isEmpty()) return
+        originalQueue = queue
+        activeQueue = queue
+        loadQueue(queue, index.coerceIn(0, queue.lastIndex), play = false, startPositionMs = startPositionMs)
+    }
+
     fun seekTo(positionMs: Long) {
         val safePos = positionMs.coerceIn(0L, player.duration.coerceAtLeast(1L))
         player.seekTo(safePos)
@@ -472,8 +480,9 @@ class PlaybackService : MediaSessionService() {
             val from = runCatching { player.volume }.getOrDefault(1f)
             for (i in 1..steps) {
                 if (!isActive) break
-                // Ends near silence, never exactly at zero: the next track takes over from here.
-                val target = (from * (1f - i / steps.toFloat())).coerceAtLeast(0.08f)
+                // Stops at about half volume, never near silence: the next track is already
+                // there, so the join is heard as a blend rather than a gap.
+                val target = (from * (1f - i / steps.toFloat() * 0.55f)).coerceAtLeast(0.45f)
                 runCatching { player.volume = target.coerceIn(0f, 1f) }
                 delay(stepDelay)
             }
@@ -484,12 +493,12 @@ class PlaybackService : MediaSessionService() {
     private fun startFadeIn() {
         crossfadeJob?.cancel()
         crossfadeJob = serviceScope.launch(Dispatchers.Main) {
-            val steps = 10
-            val stepDelay = (crossfadeMs / 2 / steps).coerceAtLeast(40L)
-            runCatching { player.volume = 0.1f }
+            val steps = 8
+            val stepDelay = 140L
+            runCatching { player.volume = 0.45f }
             for (i in 1..steps) {
                 if (!isActive) break
-                runCatching { player.volume = (0.1f + 0.9f * i / steps.toFloat()).coerceIn(0f, 1f) }
+                runCatching { player.volume = (0.45f + 0.55f * i / steps.toFloat()).coerceIn(0f, 1f) }
                 delay(stepDelay)
             }
             runCatching { player.volume = 1f }

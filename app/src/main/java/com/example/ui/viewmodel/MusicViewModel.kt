@@ -160,26 +160,44 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 loadTopPlayed()
             }
         }
-        // Put the last track back on the bar, paused, exactly where it stopped. Runs once the
-        // library has loaded, and never fights a song that is already playing.
+        // Put the last session back: the queue in its order, paused, on the track and position
+        // it stopped at. Falls back to just the one track for a library saved by an older build.
         viewModelScope.launch {
             if (playerManager.playerState.value.currentSong != null) return@launch
             val songs = repository.allSongs.filter { it.isNotEmpty() }.first()
             val (lastId, lastPosition) = repository.lastPlayed()
+            val saved = repository.savedQueue()
+            if (saved != null) {
+                val (queue, index) = saved
+                val song = queue.getOrNull(index) ?: queue.firstOrNull()
+                if (song != null) {
+                    // Stopping in the last few seconds of a track means it finished; start it over.
+                    val resumeAt = if (lastId == song.id) lastPosition else 0L
+                    val position = if (song.durationMs > 0L && resumeAt > song.durationMs - 3000L) 0L else resumeAt
+                    playerManager.prepareQueue(queue, index, position)
+                    return@launch
+                }
+            }
             val song = songs.firstOrNull { it.id == lastId } ?: return@launch
-            // Stopping in the last few seconds of a track means it finished; start it over.
             val position = if (song.durationMs > 0L && lastPosition > song.durationMs - 3000L) 0L else lastPosition
             playerManager.prepareSong(song, songs, position)
         }
-        // Remember where playback is, on pause and every few seconds while playing.
+        // Remember where playback is, on pause and every few seconds while playing, and keep
+        // the whole queue so closing the app no longer throws the session away.
         viewModelScope.launch {
             var lastSavedAt = 0L
+            var lastSavedQueue: List<String> = emptyList()
             playerManager.playerState.collect { state ->
                 val song = state.currentSong ?: return@collect
                 val now = System.currentTimeMillis()
                 if (!state.isPlaying || now - lastSavedAt > 5000L) {
                     lastSavedAt = now
                     repository.saveLastPlayed(song.id, state.currentPositionMs)
+                }
+                val ids = state.queue.map { it.id }
+                if (ids.isNotEmpty() && ids != lastSavedQueue) {
+                    lastSavedQueue = ids
+                    repository.saveQueue(state.queue, state.queueIndex)
                 }
             }
         }

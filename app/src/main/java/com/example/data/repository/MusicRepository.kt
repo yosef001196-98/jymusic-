@@ -12,6 +12,7 @@ import com.example.data.local.PlayEventEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistSongCrossRef
 import com.example.data.local.PlaylistSongRow
+import com.example.data.local.QueueStore
 import com.example.data.local.SongMetaEntity
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.media.AudioScanner
@@ -51,6 +52,7 @@ class MusicRepository(
     private val songMetaDao = database.songMetaDao()
     private val playlistDao = database.playlistDao()
     private val playEventDao = database.playEventDao()
+    private val queueStore = QueueStore(context)
     private val scanner = AudioScanner(context)
     val preferencesDataStore = UserPreferencesDataStore(context)
 
@@ -236,6 +238,15 @@ class MusicRepository(
 
     suspend fun saveLastPlayed(songId: String, positionMs: Long) = withContext(Dispatchers.IO) {
         preferencesDataStore.setLastPlayed(songId, positionMs)
+    }
+
+    /** The whole queue, in order, so closing the app no longer throws the session away. */
+    suspend fun saveQueue(queue: List<Song>, index: Int) = withContext(Dispatchers.IO) {
+        queueStore.save(queue, index)
+    }
+
+    suspend fun savedQueue(): Pair<List<Song>, Int>? = withContext(Dispatchers.IO) {
+        queueStore.load()
     }
 
     suspend fun lastPlayed(): Pair<String?, Long> = withContext(Dispatchers.IO) {
