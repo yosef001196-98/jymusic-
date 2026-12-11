@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -101,12 +102,14 @@ fun SongItemRow(
             )
         }
 
-        // Thumbnail Art
+        // Thumbnail Art. A track with no cover of its own gets a tint of its own instead of a
+        // flat grey square, so a list of them still reads as a row of different songs.
+        val thumbTint = remember(song.id, song.title) { placeholderTint(song.id + song.title) }
         Box(
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(palette.surfaceHighest),
+                .background(thumbTint.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center
         ) {
             if (!song.albumArtUri.isNullOrEmpty()) {
@@ -120,7 +123,7 @@ fun SongItemRow(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = palette.textSecondary,
+                    tint = thumbTint.copy(alpha = 0.85f),
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -164,4 +167,11 @@ fun SongItemRow(
             )
         }
     }
+}
+
+/** A steady colour per track, taken from its own id and title so it never changes between runs. */
+private fun placeholderTint(seed: String): androidx.compose.ui.graphics.Color {
+    val hash = seed.fold(17) { acc, c -> acc * 31 + c.code }
+    val hue = ((hash % 360) + 360) % 360
+    return androidx.compose.ui.graphics.Color.hsv(hue.toFloat(), 0.45f, 0.95f)
 }
