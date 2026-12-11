@@ -120,13 +120,13 @@ def playing(text):
 def index_media(paths):
     """Asks MediaProvider to index the pushed files, retrying until the rows are really there."""
     query = ["shell", "content", "query", "--uri", "content://media/external/audio/media",
-             "--projection", "_id:title"]
+             "--projection", "_id:title:size"]
     for attempt in range(1, 7):
         for path in paths:
             adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
         time.sleep(3)
         rows = adb(*query).stdout
-        if rows.count("Row:") >= len(paths):
+        if rows.count("Row:") >= len(paths) and "size=NULL" not in rows:
             log("media database indexed the files on attempt %d" % attempt)
             return rows
         # The broadcast is the older path; some emulator images still honour it.
@@ -177,6 +177,15 @@ def main():
     with open(os.path.join(OUT, "mediastore.txt"), "w") as f:
         f.write(indexed)
     log("media store rows: %d" % indexed.count("Row:"))
+    for _ in range(15):
+        if indexed.count("Row:") >= len(paths) and "size=NULL" not in indexed:
+            break
+        time.sleep(3)
+        for path in paths:
+            adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
+        indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
+                      "--projection", "_id:title:size").stdout.strip()
+    log("media store with sizes:\n%s" % indexed[:500])
     if indexed.count("Row:") < len(paths):
         # A cold boot makes the system scan the whole card, which is the one path that has
         # never failed to index a pushed file.
