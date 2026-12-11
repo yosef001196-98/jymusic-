@@ -458,6 +458,40 @@ class ScreenshotTest {
         }
     }
 
+    /**
+     * The Now Playing seek bar partway through a long track: fill, dot and both labels have to
+     * agree. The song is 12:34 long and the position is 9:49, the case he reported.
+     */
+    @Test
+    fun realAppSeekBar() {
+        val long = Song(
+            "7", "Medicine Bottle", "Unknown Artist",
+            durationMs = 754_000, uriString = "", folderName = "Telegram"
+        )
+        shoot("real_app_seek_bar") {
+            MyApplicationTheme {
+                Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                    NowPlayingSheet(
+                        isVisible = true,
+                        playerState = PlayerState(
+                            currentSong = long,
+                            isPlaying = true,
+                            currentPositionMs = 589_000,
+                            durationMs = 754_000,
+                            queue = listOf(long),
+                            queueIndex = 0
+                        ),
+                        onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                        onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                        onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                        onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                        onOpenEqualizer = {}, onOpenQueue = {}
+                    )
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- existing shots
 
     @Test
