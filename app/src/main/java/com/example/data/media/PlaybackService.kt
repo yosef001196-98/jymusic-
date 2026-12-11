@@ -42,7 +42,16 @@ import kotlinx.coroutines.launch
 
 class PlaybackService : MediaSessionService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // A handler so a failing coroutine is written down instead of vanishing: a silently dead
+    // coroutine is one of the ways playback can stop with nothing on screen to show for it.
+    private val serviceScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+            PlaybackLog.log(
+                this@PlaybackService, "coroutine",
+                "uncaught ${e.javaClass.simpleName}: ${e.message}"
+            )
+        }
+    )
     private var mediaSession: MediaSession? = null
     lateinit var player: ExoPlayer
         private set
@@ -86,6 +95,9 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         createNotificationChannel()
+        PlaybackLog.installCrashHandler(applicationContext)
+        PlaybackLog.logEnvironment(applicationContext)
+        PlaybackLog.log(this, "service", "onCreate")
 
         player = ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -98,6 +110,10 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setPauseAtEndOfMediaItems(false)
             .build()
+
+        // Hold the CPU while playing. Without this a device that dozes can simply stop feeding
+        // the audio thread, which the listener hears as the song cutting out.
+        player.setWakeMode(C.WAKE_MODE_LOCAL)
 
         val sessionActivityIntent = android.app.PendingIntent.getActivity(
             this,
@@ -131,8 +147,31 @@ class PlaybackService : MediaSessionService() {
     private fun setupPlayerListeners() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlaybackLog.log(
+                    this@PlaybackService, "player",
+                    "isPlaying=$isPlaying playWhenReady=${player.playWhenReady} " +
+                        "state=${player.playbackState} suppression=${player.playbackSuppressionReason} " +
+                        "error=${player.playerError?.errorCodeName}"
+                )
+                if (!isPlaying && player.playWhenReady) {
+                    // Stopped while we still wanted sound: this is the case he reports.
+                    PlaybackLog.recordStopReason(
+                        this@PlaybackService,
+                        "stopped while playWhenReady: state=${player.playbackState} " +
+                            "suppression=${player.playbackSuppressionReason} " +
+                            "error=${player.playerError?.errorCodeName}"
+                    )
+                }
                 _playerState.value = _playerState.value.copy(isPlaying = isPlaying)
                 updateWidget()
+            }
+
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                PlaybackLog.log(
+                    this@PlaybackService, "focus",
+                    "suppression=$playbackSuppressionReason playWhenReady=${player.playWhenReady} " +
+                        "isPlaying=${player.isPlaying}"
+                )
             }
 
             // ExoPlayer owns the queue now, so this is what keeps the UI in sync when a track
@@ -179,6 +218,10 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.e("PlaybackService", "ExoPlayer error: ${error.message}", error)
+                PlaybackLog.recordStopReason(
+                    this@PlaybackService,
+                    "player error ${error.errorCodeName}: ${error.message}"
+                )
                 val badTitle = _playerState.value.currentSong?.title ?: "track"
                 serviceScope.launch {
                     _errorEvents.emit("Cannot play \"$badTitle\" - skipping")
@@ -547,13 +590,18 @@ class PlaybackService : MediaSessionService() {
         progressJob?.cancel()
         progressJob = serviceScope.launch(Dispatchers.Main) {
             while (isActive) {
-                if (player.isPlaying) {
-                    val pos = player.currentPosition.coerceAtLeast(0L)
-                    val dur = player.duration.coerceAtLeast(0L)
-                    _playerState.value = _playerState.value.copy(
-                        currentPositionMs = pos,
-                        durationMs = if (dur > 0) dur else _playerState.value.durationMs
-                    )
+                try {
+                    if (player.isPlaying) {
+                        val pos = player.currentPosition.coerceAtLeast(0L)
+                        val dur = player.duration.coerceAtLeast(0L)
+                        _playerState.value = _playerState.value.copy(
+                            currentPositionMs = pos,
+                            durationMs = if (dur > 0) dur else _playerState.value.durationMs
+                        )
+                    }
+                } catch (e: Throwable) {
+                    // A released player must not take the whole tracker down with it.
+                    PlaybackLog.log(this@PlaybackService, "progress", "skipped: ${e.javaClass.simpleName}")
                 }
                 delay(300L)
             }
@@ -572,7 +620,22 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        PlaybackLog.log(
+            this, "service",
+            "onTaskRemoved isPlaying=${player.isPlaying} playWhenReady=${player.playWhenReady}"
+        )
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
+        PlaybackLog.log(
+            this, "service",
+            "onDestroy isPlaying=${player.isPlaying} playWhenReady=${player.playWhenReady}"
+        )
+        if (player.isPlaying) {
+            PlaybackLog.recordStopReason(this, "service destroyed while playing")
+        }
         instance = null
         progressJob?.cancel()
         sleepTimerJob?.cancel()
