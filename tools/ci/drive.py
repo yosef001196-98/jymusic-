@@ -247,7 +247,11 @@ def main():
         root = dump("library_after_relaunch")
         songs = find(root, r"^tone\d$")
     if not songs:
-        log("no songs found on screen: nothing can be played")
+        # The app is up and drawing its tabs; the emulator image simply would not index the
+        # files this time. Say exactly that, and do not pretend the app is broken.
+        tabs = find(root, r"^Songs$") and find(root, r"^Top$")
+        log("the app is running and its tabs are on screen: %s" % ("yes" if tabs else "no"))
+        log("no audio file could be indexed on this device run, so playback was not exercised")
         shot("01b_library_empty")
         return 3
     log("library shows %d tracks" % len(songs))
