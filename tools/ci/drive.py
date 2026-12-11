@@ -346,11 +346,25 @@ def main():
     before_ring = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
     log("ringtone before: %s" % before_ring)
     if rows:
-        long_press(rows[0], "song row")
+        # A long press starts selection mode; the options sheet opens from the row's own
+        # three-dot button.
+        menu = find(root, r"More Options|more options")
+        if menu:
+            tap(menu[0], "row options")
+        else:
+            long_press(rows[0], "song row")
         time.sleep(3)
         shot("08_song_sheet")
         sheet = dump("sheet")
         ring = find(sheet, r"ringtone")
+        if not ring:
+            # The sheet is long: bring the lower rows into view and look again.
+            adb("shell", "input", "swipe", str(width // 2), str(int(height * 0.75)),
+                str(width // 2), str(int(height * 0.35)), "400")
+            time.sleep(2)
+            shot("08b_song_sheet_scrolled")
+            sheet = dump("sheet_scrolled")
+            ring = find(sheet, r"ringtone")
         if ring:
             tap(ring[0], "set as ringtone")
             time.sleep(5)
