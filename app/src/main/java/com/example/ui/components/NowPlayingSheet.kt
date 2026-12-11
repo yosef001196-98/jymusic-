@@ -442,11 +442,22 @@ private fun Artwork(
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
         label = "artworkSwipe"
     )
+    // A short, quiet push-in while the finger is down. It springs back on release.
+    var artPressed by remember(song.id) { mutableStateOf(false) }
+    val artScale by animateFloatAsState(
+        targetValue = if (artPressed) 1.035f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "artPress"
+    )
 
     Box(
         modifier = Modifier
             .size(side)
-            .graphicsLayer { translationX = settle }
+            .graphicsLayer {
+                translationX = settle
+                scaleX = artScale
+                scaleY = artScale
+            }
             .shadow(24.dp, RoundedCornerShape(JYRadius.art), spotColor = ambient)
             .clip(RoundedCornerShape(JYRadius.art))
             .background(palette.surfaceHighest)
@@ -472,6 +483,11 @@ private fun Artwork(
             }
             .pointerInput(song.id) {
                 detectTapGestures(
+                    onPress = {
+                        artPressed = true
+                        tryAwaitRelease()
+                        artPressed = false
+                    },
                     onTap = { onTogglePlay() },
                     onDoubleTap = { onToggleLike(song) }
                 )
