@@ -69,6 +69,24 @@ interface SongMetaDao {
     suspend fun deleteSong(id: String)
 }
 
+data class CountedSong(val songId: String, val plays: Int)
+data class CountedArtist(val artist: String, val plays: Int)
+
+@Dao
+interface PlayEventDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: PlayEventEntity)
+
+    @Query("SELECT songId, COUNT(*) AS plays FROM play_events WHERE playedAt >= :since GROUP BY songId ORDER BY plays DESC LIMIT :limit")
+    suspend fun topSongsSince(since: Long, limit: Int): List<CountedSong>
+
+    @Query("SELECT artist, COUNT(*) AS plays FROM play_events WHERE playedAt >= :since GROUP BY artist ORDER BY plays DESC LIMIT :limit")
+    suspend fun topArtistsSince(since: Long, limit: Int): List<CountedArtist>
+
+    @Query("DELETE FROM play_events WHERE playedAt < :before")
+    suspend fun deleteOlderThan(before: Long)
+}
+
 @Dao
 interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY createdAt ASC")
