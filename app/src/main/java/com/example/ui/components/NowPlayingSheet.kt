@@ -88,6 +88,23 @@ import com.example.ui.theme.JYSize
 import com.example.ui.theme.JYSpace
 import com.example.ui.theme.JYType
 import kotlin.math.roundToInt
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import kotlin.math.PI
+import kotlin.math.sin
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /**
  * Now Playing.
@@ -282,9 +299,13 @@ private fun NowPlayingContent(
                 contentAlignment = Alignment.Center
             ) {
                 val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+                val artProgress = if (playerState.durationMs > 0L) {
+                    (playerState.currentPositionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
+                } else 0f
                 Artwork(
                     song = song,
                     side = side,
+                    progress = artProgress,
                     ambient = ambient,
                     onNext = onNext,
                     onPrevious = onPrevious,
@@ -434,6 +455,7 @@ private fun TopBar(
 private fun Artwork(
     song: Song,
     side: androidx.compose.ui.unit.Dp,
+    progress: Float,
     ambient: Color,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -500,15 +522,22 @@ private fun Artwork(
             },
         contentAlignment = Alignment.Center
     ) {
-        if (!song.albumArtUri.isNullOrEmpty()) {
-            AsyncImage(
+        val artBitmap = rememberArtBitmap(song.albumArtUri)
+        when {
+            artBitmap != null -> SlicedArtwork(
+                image = artBitmap,
+                progress = progress,
+                contentDescription = song.title
+            )
+
+            !song.albumArtUri.isNullOrEmpty() -> AsyncImage(
                 model = song.albumArtUri,
                 contentDescription = song.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
-            Icon(
+
+            else -> Icon(
                 imageVector = JYIcons.MusicNote,
                 contentDescription = null,
                 tint = palette.textTertiary,
@@ -983,3 +1012,85 @@ internal fun formatTime(ms: Long): String {
         "%d:%02d".format(minutes, seconds)
     }
 }
+
+/**
+ * The cover is drawn as thin horizontal slices whose sideways offset drifts with the
+ * playback position, so the art breathes with the track instead of sitting still.
+ * The shift is a few dp at most; it never moves the edges enough to read as a glitch.
+ */
+@Composable
+private fun SlicedArtwork(
+    image: ImageBitmap,
+    progress: Float,
+    contentDescription: String?
+) {
+    val slices = 14
+    val amplitude = with(androidx.compose.ui.platform.LocalDensity.current) { 3.5.dp.toPx() }
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { this.contentDescription = contentDescription ?: "" }
+    ) {
+        val w = size.width.toInt()
+        val h = size.height.toInt()
+        if (w <= 0 || h <= 0) return@Canvas
+        val sliceHeight = size.height / slices
+        for (i in 0 until slices) {
+            val phase = progress * 2f * PI.toFloat() + i * 0.85f
+            val dx = sin(phase) * amplitude
+            clipRect(
+                left = 0f,
+                top = i * sliceHeight,
+                right = size.width,
+                bottom = (i + 1) * sliceHeight
+            ) {
+                translate(left = dx) {
+                    drawImage(
+                        image = image,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(image.width, image.height),
+                        dstOffset = IntOffset(0, 0),
+                        dstSize = IntSize(w, h)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Decodes the cover once per uri at no more than 512px, off the main thread, so the
+ * sliced drawing has a small bitmap to work with and startup is not held up.
+ */
+@Composable
+private fun rememberArtBitmap(uri: String?): ImageBitmap? {
+    val context = LocalContext.current
+    var bitmap by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(uri) {
+        bitmap = if (uri.isNullOrEmpty()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    openArtStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    while (bounds.outWidth > 0 && bounds.outWidth / sample > 512) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                    openArtStream(context, uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    return bitmap
+}
+
+private fun openArtStream(context: Context, uri: String): InputStream? = runCatching {
+    if (uri.startsWith("content://")) {
+        context.contentResolver.openInputStream(Uri.parse(uri))
+    } else {
+        val path = Uri.parse(uri).path ?: uri
+        FileInputStream(File(path))
+    }
+}.getOrNull()
