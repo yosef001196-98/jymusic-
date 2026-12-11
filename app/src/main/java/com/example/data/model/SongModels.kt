@@ -77,7 +77,13 @@ data class UserPreferences(
     val shuffle: Boolean = false,
     val repeatMode: String = "OFF", // OFF, ALL, ONE
     // How the songs list is ordered: A_Z, NEWEST, MOST_PLAYED.
-    val librarySort: String = "A_Z"
+    val librarySort: String = "A_Z",
+    // How big the lyrics are. 1.0 is the size he approved; the buttons in the lyrics screen
+    // move it between 0.8 and 1.6, and the choice is remembered.
+    val lyricFontScale: Float = 1.0f,
+    // Fade the end of one track into the start of the next instead of a hard cut.
+    val crossfadeEnabled: Boolean = false,
+    val crossfadeSeconds: Float = 2.5f
 )
 
 fun formatSongCount(count: Int): String {

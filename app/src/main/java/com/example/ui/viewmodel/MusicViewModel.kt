@@ -41,10 +41,24 @@ sealed class DetailView {
 // Folders are no longer a separate library section: every song lives in the one flat Songs list.
 enum class MusicTab(val title: String) {
     SONGS("Songs"),
+    TOP("Top"),
     PLAYLISTS("Playlists"),
     ARTISTS("Artists"),
     ALBUMS("Albums")
 }
+
+/** One track on the most-played page, with the count that put it there. */
+data class TopSong(val song: Song, val plays: Int)
+
+/** One artist on the most-played page. */
+data class TopArtist(val name: String, val plays: Int, val artworkUri: String?)
+
+/** What he actually listened to over the last 30 days, counted from the local play history. */
+data class TopPlayed(
+    val songs: List<TopSong> = emptyList(),
+    val artists: List<TopArtist> = emptyList(),
+    val loaded: Boolean = false
+)
 
 class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -79,6 +93,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _detailView = MutableStateFlow<DetailView?>(null)
     val detailView: StateFlow<DetailView?> = _detailView.asStateFlow()
+
+    private val _topPlayed = MutableStateFlow(TopPlayed())
+    val topPlayed: StateFlow<TopPlayed> = _topPlayed.asStateFlow()
 
     private val _isNowPlayingExpanded = MutableStateFlow(false)
     val isNowPlayingExpanded: StateFlow<Boolean> = _isNowPlayingExpanded.asStateFlow()
@@ -139,6 +156,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playerManager.onSongStartedListener = { song ->
             viewModelScope.launch {
                 repository.recordSongPlayed(song)
+                // A new play can change the top lists, so the page is never a build behind.
+                loadTopPlayed()
             }
         }
         // Put the last track back on the bar, paused, exactly where it stopped. Runs once the
@@ -176,13 +195,55 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     bass = prefs.equalizerBass,
                     mid = prefs.equalizerMid,
                     treble = prefs.equalizerTreble
-                )
+                ),
+                crossfade = prefs.crossfadeEnabled,
+                crossfadeSeconds = prefs.crossfadeSeconds
             )
         }
     }
 
     fun setLibrarySort(sort: String) {
         viewModelScope.launch { repository.setLibrarySort(sort) }
+    }
+
+    /** Rebuilds the most-played page from the local play history of the last 30 days. */
+    fun refreshTopPlayed() {
+        viewModelScope.launch { loadTopPlayed() }
+    }
+
+    private suspend fun loadTopPlayed() {
+        val since = System.currentTimeMillis() - TOP_DAYS * 24L * 60L * 60L * 1000L
+        val counts = repository.topSongsSince(since, 40)
+        val library = allSongs.value
+        val byId = library.associateBy { it.id }
+        val songs = counts.mapNotNull { counted ->
+            byId[counted.songId]?.let { TopSong(it, counted.plays) }
+        }
+        val artists = repository.topArtistsSince(since, 12).map { counted ->
+            TopArtist(
+                name = counted.artist,
+                plays = counted.plays,
+                artworkUri = library.firstOrNull { it.artist == counted.artist }?.albumArtUri
+            )
+        }
+        _topPlayed.value = TopPlayed(songs = songs, artists = artists, loaded = true)
+    }
+
+    /** Opens every track of one artist, from the player or from the top lists. */
+    fun openArtist(name: String) {
+        val tracks = allSongs.value.filter { it.artist == name }
+        if (tracks.isNotEmpty()) {
+            openDetail(DetailView.ArtistView(name, tracks))
+        }
+    }
+
+    fun setLyricFontScale(scale: Float) {
+        viewModelScope.launch { repository.setLyricFontScale(scale) }
+    }
+
+    fun setCrossfade(enabled: Boolean) {
+        playerManager.setCrossfade(enabled, userPreferences.value.crossfadeSeconds)
+        viewModelScope.launch { repository.setCrossfade(enabled) }
     }
 
     fun setSelectedTab(tab: MusicTab) {
@@ -560,5 +621,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         playerManager.release()
+    }
+
+    private companion object {
+        // The most-played page counts the last 30 days, as he asked.
+        const val TOP_DAYS = 30L
     }
 }

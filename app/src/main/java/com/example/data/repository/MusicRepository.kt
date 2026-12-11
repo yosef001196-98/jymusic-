@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.example.data.local.AppDatabase
+import com.example.data.local.CountedArtist
+import com.example.data.local.CountedSong
 import com.example.data.local.ExcludedFolderEntity
 import com.example.data.local.PlayEventEntity
 import com.example.data.local.PlaylistEntity
@@ -215,6 +217,21 @@ class MusicRepository(
 
     suspend fun setLibrarySort(sort: String) = withContext(Dispatchers.IO) {
         preferencesDataStore.setLibrarySort(sort)
+    }
+
+    /** Top tracks and artists of the last [days] days, counted from the local play history. */
+    suspend fun topSongsSince(since: Long, limit: Int = 30): List<CountedSong> =
+        withContext(Dispatchers.IO) { playEventDao.topSongsSince(since, limit) }
+
+    suspend fun topArtistsSince(since: Long, limit: Int = 10): List<CountedArtist> =
+        withContext(Dispatchers.IO) { playEventDao.topArtistsSince(since, limit) }
+
+    suspend fun setLyricFontScale(scale: Float) = withContext(Dispatchers.IO) {
+        preferencesDataStore.setLyricFontScale(scale)
+    }
+
+    suspend fun setCrossfade(enabled: Boolean) = withContext(Dispatchers.IO) {
+        preferencesDataStore.setCrossfade(enabled)
     }
 
     suspend fun saveLastPlayed(songId: String, positionMs: Long) = withContext(Dispatchers.IO) {

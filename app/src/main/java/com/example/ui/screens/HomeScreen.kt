@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -131,6 +132,8 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.DetailView
 import com.example.ui.viewmodel.MusicTab
 import com.example.ui.viewmodel.MusicViewModel
+import com.example.ui.viewmodel.TopArtist
+import com.example.ui.viewmodel.TopSong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -158,6 +161,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
     val isSelecting by viewModel.isSelecting.collectAsState()
     val detailView by viewModel.detailView.collectAsState()
     val isNowPlayingExpanded by viewModel.isNowPlayingExpanded.collectAsState()
+    val topPlayed by viewModel.topPlayed.collectAsState()
 
     val showEqualizer by viewModel.showEqualizerDialog.collectAsState()
     val showSleepTimer by viewModel.showSleepTimerDialog.collectAsState()
@@ -182,6 +186,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
     // Synchronize Tab & Pager
     LaunchedEffect(pagerState.currentPage) {
         viewModel.setSelectedTab(MusicTab.values()[pagerState.currentPage])
+    }
+
+    // The top lists are counted when the page is opened, so they are never stale.
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == MusicTab.TOP) viewModel.refreshTopPlayed()
     }
 
     // The pager is the single source of truth; tab taps scroll it directly (see the tab row),
@@ -221,6 +230,38 @@ fun HomeScreen(viewModel: MusicViewModel) {
     }
 
     val appContext = LocalContext.current
+
+    // Setting a track as the phone's ringtone. Android only allows that after the user grants
+    // "modify system settings", so the permission screen comes first and the attempt follows it.
+    var ringtoneSong by remember { mutableStateOf<Song?>(null) }
+    fun applyRingtone(song: Song) {
+        val problem = com.example.data.media.RingtoneSetter.setAsRingtone(appContext, song)
+        scope.launch {
+            snackbarHostState.showSnackbar(
+                if (problem == null) "\"${song.title}\" is now the ringtone" else problem
+            )
+        }
+    }
+    val ringtoneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val song = ringtoneSong
+        ringtoneSong = null
+        if (song != null) applyRingtone(song)
+    }
+    fun setAsRingtone(song: Song) {
+        if (com.example.data.media.RingtoneSetter.canWrite(appContext)) {
+            applyRingtone(song)
+        } else {
+            ringtoneSong = song
+            try {
+                ringtoneLauncher.launch(com.example.data.media.RingtoneSetter.permissionIntent(appContext))
+            } catch (e: Exception) {
+                ringtoneSong = null
+                scope.launch { snackbarHostState.showSnackbar("Could not open the settings screen") }
+            }
+        }
+    }
 
     // One-time hint so the long-press actions are discoverable, then never again.
     val hintPrefs = remember {
@@ -679,7 +720,88 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                 }
                             }
 
-                            // 1: PLAYLISTS TAB
+                            // 1: TOP TAB (what he actually listened to over the last 30 days)
+                            MusicTab.TOP -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                    contentPadding = PaddingValues(bottom = 120.dp)
+                                ) {
+                                    item {
+                                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                                            Text(
+                                                text = "Top 30 days",
+                                                fontSize = 19.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = if (topPlayed.loaded) "Counted on this phone, no network" else "Counting...",
+                                                color = TextSecondary,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+
+                                    if (topPlayed.songs.isEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "لسه مفيش أغاني متسمّعة في آخر 30 يوم. شغّل حاجة وهتظهر هنا.",
+                                                color = TextSecondary,
+                                                fontSize = 13.sp,
+                                                modifier = Modifier.padding(top = 8.dp)
+                                            )
+                                        }
+                                    } else {
+                                        item {
+                                            Text(
+                                                text = "Top songs",
+                                                color = TextPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(top = 6.dp, bottom = 6.dp)
+                                            )
+                                        }
+                                        itemsIndexed(
+                                            items = topPlayed.songs,
+                                            key = { _, entry -> entry.song.id }
+                                        ) { index, entry ->
+                                            TopSongRow(
+                                                rank = index + 1,
+                                                entry = entry,
+                                                isCurrent = playerState.currentSong?.id == entry.song.id,
+                                                isPlaying = playerState.isPlaying && playerState.currentSong?.id == entry.song.id,
+                                                onClick = {
+                                                    viewModel.playSong(entry.song, topPlayed.songs.map { it.song })
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    if (topPlayed.artists.isNotEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "Top artists",
+                                                color = TextPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp)
+                                            )
+                                        }
+                                        item {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                items(topPlayed.artists, key = { it.name }) { artist ->
+                                                    TopArtistCard(
+                                                        artist = artist,
+                                                        onClick = { viewModel.openArtist(artist.name) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2: PLAYLISTS TAB
                             MusicTab.PLAYLISTS -> {
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -873,7 +995,12 @@ fun HomeScreen(viewModel: MusicViewModel) {
             onOpenLyrics = { playerState.currentSong?.let { viewModel.openLyrics(it) } },
             onOpenSleepTimer = { viewModel.showSleepTimerDialog.value = true },
             onOpenEqualizer = { viewModel.showEqualizerDialog.value = true },
-            onOpenQueue = { viewModel.showQueueSheet.value = true }
+            onOpenQueue = { viewModel.showQueueSheet.value = true },
+            // The artist name opens every track of that artist in the library.
+            onOpenArtist = { artistName ->
+                viewModel.openArtist(artistName)
+                viewModel.setNowPlayingExpanded(false)
+            }
         )
 
         // Three Dots Options Bottom Sheet
@@ -899,6 +1026,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onEditTags = { viewModel.showEditTagsDialog.value = true },
                 onOpenAutoLyrics = { viewModel.openLyrics(it) },
                 onSleepTimer = { viewModel.showSleepTimerDialog.value = true },
+                onSetRingtone = { song -> setAsRingtone(song) },
                 onDeleteRequest = { viewModel.showDeleteConfirmDialog.value = true },
                 onSharePlaybackLog = {
                     com.example.data.media.PlaybackLog.share(appContext)
@@ -944,7 +1072,9 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onDismiss = { viewModel.showSpeedSheet.value = false },
                 onSave = { speed, preservePitch ->
                     viewModel.setSpeedSettings(speed, preservePitch)
-                }
+                },
+                crossfadeEnabled = prefs.crossfadeEnabled,
+                onCrossfadeChange = { viewModel.setCrossfade(it) }
             )
         }
 
@@ -1017,7 +1147,9 @@ fun HomeScreen(viewModel: MusicViewModel) {
                             viewModel.seekTo(ms)
                             if (!playerState.isPlaying) viewModel.togglePlayPause()
                         }
-                    } else null
+                    } else null,
+                    fontScale = prefs.lyricFontScale,
+                    onFontScaleChange = { viewModel.setLyricFontScale(it) }
                 )
             }
         }
@@ -1122,6 +1254,134 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 }
             )
         }
+    }
+}
+
+/**
+ * One row on the most-played page: its place, the track, and how many times it was played.
+ */
+@Composable
+private fun TopSongRow(
+    rank: Int,
+    entry: TopSong,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit
+) {
+    val song = entry.song
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "$rank",
+            color = if (isCurrent) BrandGreen else TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(24.dp),
+            textAlign = TextAlign.Center
+        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(SurfaceDark3),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!song.albumArtUri.isNullOrEmpty()) {
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = song.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                color = if (isCurrent) BrandGreen else TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artist,
+                color = TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = if (entry.plays == 1) "1 play" else "${entry.plays} plays",
+            color = if (isCurrent && isPlaying) BrandGreen else TextSecondary,
+            fontSize = 11.sp
+        )
+    }
+}
+
+/** One artist on the most-played page; tapping opens all of that artist's tracks. */
+@Composable
+private fun TopArtistCard(artist: TopArtist, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(SurfaceDark3),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!artist.artworkUri.isNullOrEmpty()) {
+                AsyncImage(
+                    model = artist.artworkUri,
+                    contentDescription = artist.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = artist.name,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (artist.plays == 1) "1 play" else "${artist.plays} plays",
+            color = TextSecondary,
+            fontSize = 10.sp
+        )
     }
 }
 

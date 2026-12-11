@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Queue
@@ -86,6 +87,7 @@ fun SongOptionsBottomSheet(
     onEditTags: () -> Unit = {},
     onOpenAutoLyrics: (Song) -> Unit = {},
     onSleepTimer: () -> Unit = {},
+    onSetRingtone: (Song) -> Unit = {},
     onDeleteRequest: () -> Unit,
     onSharePlaybackLog: () -> Unit = {},
     onOpenPlaybackHealth: () -> Unit = {},
@@ -261,6 +263,16 @@ fun SongOptionsBottomSheet(
                 title = "Sleep Timer",
                 onClick = {
                     onSleepTimer()
+                    onDismiss()
+                }
+            )
+
+            SheetActionItem(
+                icon = Icons.Default.Notifications,
+                title = "Set as ringtone",
+                onClick = {
+                    // The song is handed over before the sheet closes and clears its own state.
+                    onSetRingtone(song)
                     onDismiss()
                 }
             )

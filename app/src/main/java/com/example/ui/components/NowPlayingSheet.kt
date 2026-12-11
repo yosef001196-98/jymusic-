@@ -136,7 +136,8 @@ fun NowPlayingSheet(
     onOpenLyrics: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
-    onOpenQueue: () -> Unit = {}
+    onOpenQueue: () -> Unit = {},
+    onOpenArtist: (String) -> Unit = {}
 ) {
     BackHandler(enabled = isVisible) { onClose() }
 
@@ -170,7 +171,8 @@ fun NowPlayingSheet(
                 onOpenLyrics = onOpenLyrics,
                 onOpenSleepTimer = onOpenSleepTimer,
                 onOpenEqualizer = onOpenEqualizer,
-                onOpenQueue = onOpenQueue
+                onOpenQueue = onOpenQueue,
+                onOpenArtist = onOpenArtist
             )
         }
     }
@@ -194,7 +196,8 @@ private fun NowPlayingContent(
     onOpenLyrics: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenQueue: () -> Unit = {}
+    onOpenQueue: () -> Unit = {},
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val palette = LocalJyPalette.current
     val context = LocalContext.current
@@ -319,6 +322,7 @@ private fun NowPlayingContent(
                 song = song,
                 onToggleLike = onToggleLike,
                 onAddToPlaylist = onAddToPlaylist,
+                onOpenArtist = onOpenArtist,
                 hapticTick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) }
             )
 
@@ -553,7 +557,8 @@ private fun TitleRow(
     song: Song,
     onToggleLike: (Song) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
-    hapticTick: () -> Unit
+    hapticTick: () -> Unit,
+    onOpenArtist: (String) -> Unit = {}
 ) {
     val palette = LocalJyPalette.current
     Row(
@@ -584,12 +589,17 @@ private fun TitleRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
+                    // The artist name is a way in, not just a label: tapping it opens every
+                    // track of that artist in the library.
                     Text(
                         text = shown.artist,
                         style = JYType.Artist,
                         color = palette.textSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clickable { onOpenArtist(shown.artist) }
+                            .testTag("now_playing_artist")
                     )
                 }
             }

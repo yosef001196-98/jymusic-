@@ -124,10 +124,13 @@ class AudioPlayerManager(
         repeat: RepeatMode,
         speed: Float,
         preservePitch: Boolean,
-        equalizer: EqualizerSettings
+        equalizer: EqualizerSettings,
+        crossfade: Boolean = false,
+        crossfadeSeconds: Float = 2.5f
     ) {
         val action: (PlaybackService) -> Unit = { s ->
             s.restoreSettings(shuffle, repeat, speed, preservePitch, equalizer)
+            s.setCrossfade(crossfade, crossfadeSeconds)
         }
         val s = getService()
         if (s != null) action(s) else pendingRestore = action
@@ -178,6 +181,11 @@ class AudioPlayerManager(
 
     fun setSpeedSettings(speed: Float, preservePitch: Boolean) {
         getService()?.setSpeedSettings(speed, preservePitch)
+    }
+
+    /** Fades the end of a track into the start of the next one. */
+    fun setCrossfade(enabled: Boolean, seconds: Float) {
+        getService()?.setCrossfade(enabled, seconds)
     }
 
     fun updateEqualizer(settings: EqualizerSettings) {

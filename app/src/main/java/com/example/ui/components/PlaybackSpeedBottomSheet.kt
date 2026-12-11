@@ -55,7 +55,9 @@ import com.example.ui.theme.TextSecondary
 fun PlaybackSpeedBottomSheet(
     initialSettings: PlaybackSpeedSettings,
     onDismiss: () -> Unit,
-    onSave: (Float, Boolean) -> Unit
+    onSave: (Float, Boolean) -> Unit,
+    crossfadeEnabled: Boolean = false,
+    onCrossfadeChange: (Boolean) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var speed by remember { mutableFloatStateOf(initialSettings.speed) }
@@ -200,6 +202,45 @@ fun PlaybackSpeedBottomSheet(
                         preservePitch = it
                         onSave(speed, it)
                     },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = PitchBlack,
+                        checkedTrackColor = BrandGreen,
+                        uncheckedTrackColor = SurfaceDark3,
+                        uncheckedThumbColor = TextSecondary
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Crossfade: the end of one track fades into the start of the next.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceDark2)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("crossfade_row")
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Crossfade",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "About 2.5 seconds between tracks, no silence",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+
+                Switch(
+                    checked = crossfadeEnabled,
+                    onCheckedChange = { onCrossfadeChange(it) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = PitchBlack,
                         checkedTrackColor = BrandGreen,

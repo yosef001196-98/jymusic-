@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -100,7 +101,9 @@ fun AutoLyricsDialog(
     positionMs: Long?,
     onDismiss: () -> Unit,
     onSaveManualLyrics: (String) -> Unit,
-    onSeek: ((Long) -> Unit)? = null
+    onSeek: ((Long) -> Unit)? = null,
+    fontScale: Float = 1f,
+    onFontScaleChange: (Float) -> Unit = {}
 ) {
     val viewModel: AutoLyricsViewModel = viewModel(
         key = "auto-lyrics-${song.id}",
@@ -125,7 +128,9 @@ fun AutoLyricsDialog(
             onSearchAgain = viewModel::searchAgain,
             onSearchTitle = viewModel::updateSearchTitle,
             onSearchArtist = viewModel::updateSearchArtist,
-            onSeek = onSeek
+            onSeek = onSeek,
+            fontScale = fontScale,
+            onFontScaleChange = onFontScaleChange
         )
     }
 
@@ -161,7 +166,9 @@ internal fun LyricsScreen(
     onSearchAgain: () -> Unit,
     onSearchTitle: (String) -> Unit,
     onSearchArtist: (String) -> Unit,
-    onSeek: ((Long) -> Unit)?
+    onSeek: ((Long) -> Unit)?,
+    fontScale: Float = 1f,
+    onFontScaleChange: (Float) -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
@@ -231,7 +238,8 @@ internal fun LyricsScreen(
                         onSearch = onSearchAgain,
                         onTitle = onSearchTitle,
                         onArtist = onSearchArtist,
-                        onEdit = onEdit
+                        onEdit = onEdit,
+                        fontScale = fontScale
                     )
                 }
             }
@@ -261,7 +269,9 @@ internal fun LyricsScreen(
             Actions(
                 state = state,
                 onWrongSong = onWrongSong,
-                onRetry = onRetry
+                onRetry = onRetry,
+                fontScale = fontScale,
+                onFontScaleChange = onFontScaleChange
             )
         }
         }
@@ -385,7 +395,8 @@ private fun AutoBody(
     onSearch: () -> Unit,
     onTitle: (String) -> Unit,
     onArtist: (String) -> Unit,
-    onEdit: () -> Unit
+    onEdit: () -> Unit,
+    fontScale: Float = 1f
 ) {
     val auto = state.auto
 
@@ -424,6 +435,7 @@ private fun AutoBody(
                     showTranslation = state.showTranslation,
                     activeIndex = activeIndex,
                     onSeek = onSeek,
+                    fontScale = fontScale,
                     modifier = Modifier.weight(1f)
                 )
                 if (state.showSearch) {
@@ -564,7 +576,8 @@ private fun LyricsList(
     showTranslation: Boolean,
     activeIndex: Int,
     modifier: Modifier = Modifier.fillMaxSize(),
-    onSeek: ((Long) -> Unit)? = null
+    onSeek: ((Long) -> Unit)? = null,
+    fontScale: Float = 1f
 ) {
     if (lines.isEmpty()) {
         CenteredNote("مفيش كلام أعرضه", "المصدر رجّع نتيجة فاضية.")
@@ -622,8 +635,8 @@ private fun LyricsList(
                 Text(
                     text = line.text,
                     color = lineColor,
-                    fontSize = (14f + 4f * emphasis).sp,
-                    lineHeight = (20f + 6f * emphasis).sp,
+                    fontSize = ((14f + 4f * emphasis) * fontScale).sp,
+                    lineHeight = ((20f + 6f * emphasis) * fontScale).sp,
                     fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal
                 )
                 if (showTranslation) {
@@ -632,8 +645,8 @@ private fun LyricsList(
                         Text(
                             text = translated,
                             color = TextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
+                            fontSize = (11f * fontScale).sp,
+                            lineHeight = (16f * fontScale).sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
@@ -671,7 +684,9 @@ private fun CenteredNote(title: String, body: String) {
 private fun Actions(
     state: AutoLyricsUiState,
     onWrongSong: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    fontScale: Float = 1f,
+    onFontScaleChange: (Float) -> Unit = {}
 ) {
     // Only the two real actions live down here. Editing by hand belongs with the fields that
     // appear once the song turns out to be wrong, not in the everyday row.
@@ -680,10 +695,28 @@ private fun Actions(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = onRetry) {
-            Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("حدّث", color = TextSecondary, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onRetry) {
+                Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("حدّث", color = TextSecondary, fontSize = 12.sp)
+            }
+            // Lyrics size: two taps, remembered for the next time.
+            TextButton(
+                onClick = { onFontScaleChange((fontScale - 0.1f).coerceAtLeast(0.8f)) },
+                enabled = fontScale > 0.8f,
+                contentPadding = PaddingValues(horizontal = 6.dp)
+            ) {
+                Text("A-", color = if (fontScale > 0.8f) TextSecondary else TextTertiary, fontSize = 12.sp)
+            }
+            TextButton(
+                onClick = { onFontScaleChange((fontScale + 0.1f).coerceAtMost(1.6f)) },
+                enabled = fontScale < 1.6f,
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                modifier = Modifier.testTag("lyrics_font_up")
+            ) {
+                Text("A+", color = if (fontScale < 1.6f) TextSecondary else TextTertiary, fontSize = 13.sp)
+            }
         }
         // Same control both ways: it opens the fields, and closes them again.
         TextButton(onClick = onWrongSong) {

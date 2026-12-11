@@ -73,6 +73,13 @@ class PlaybackService : MediaSessionService() {
     private var activeQueue: List<Song> = emptyList()
     private var consecutiveErrors = 0
 
+    // Crossfade: the last seconds of a track fade down, and the next one fades back up from the
+    // same low volume, so the change is heard as one track turning into the next.
+    private var crossfadeEnabled = false
+    private var crossfadeMs = 2500L
+    private var crossfadeFadingOut = false
+    private var crossfadeJob: Job? = null
+
     /** Fired for every track that starts, including automatic advance. */
     var onSongStarted: ((Song) -> Unit)? = null
 
@@ -186,6 +193,10 @@ class PlaybackService : MediaSessionService() {
                     durationMs = song.durationMs,
                     isBuffering = true
                 )
+                // Start the new track quiet and bring it up, so a crossfade lands on it softly
+                // instead of jumping to full volume on the first beat.
+                crossfadeFadingOut = false
+                if (crossfadeEnabled) startFadeIn()
                 onSongStarted?.invoke(song)
                 updateWidget()
             }
@@ -436,6 +447,55 @@ class PlaybackService : MediaSessionService() {
         applyPlaybackSpeedSettings(settings)
     }
 
+    /**
+     * Turns the crossfade on or off. Off restores full volume immediately: a cancelled fade must
+     * never leave the music quiet.
+     */
+    fun setCrossfade(enabled: Boolean, seconds: Float) {
+        crossfadeEnabled = enabled
+        crossfadeMs = (seconds * 1000f).toLong().coerceIn(800L, 6000L)
+        if (!enabled) {
+            crossfadeJob?.cancel()
+            crossfadeFadingOut = false
+            runCatching { player.volume = 1f }
+        }
+    }
+
+    /** Fades the outgoing track down over the crossfade length. */
+    private fun startFadeOut(remainingMs: Long) {
+        if (crossfadeFadingOut) return
+        crossfadeFadingOut = true
+        crossfadeJob?.cancel()
+        crossfadeJob = serviceScope.launch(Dispatchers.Main) {
+            val steps = 12
+            val stepDelay = (remainingMs / steps).coerceAtLeast(40L)
+            val from = runCatching { player.volume }.getOrDefault(1f)
+            for (i in 1..steps) {
+                if (!isActive) break
+                // Ends near silence, never exactly at zero: the next track takes over from here.
+                val target = (from * (1f - i / steps.toFloat())).coerceAtLeast(0.08f)
+                runCatching { player.volume = target.coerceIn(0f, 1f) }
+                delay(stepDelay)
+            }
+        }
+    }
+
+    /** Fades the incoming track back up to full volume. */
+    private fun startFadeIn() {
+        crossfadeJob?.cancel()
+        crossfadeJob = serviceScope.launch(Dispatchers.Main) {
+            val steps = 10
+            val stepDelay = (crossfadeMs / 2 / steps).coerceAtLeast(40L)
+            runCatching { player.volume = 0.1f }
+            for (i in 1..steps) {
+                if (!isActive) break
+                runCatching { player.volume = (0.1f + 0.9f * i / steps.toFloat()).coerceIn(0f, 1f) }
+                delay(stepDelay)
+            }
+            runCatching { player.volume = 1f }
+        }
+    }
+
     private fun applyPlaybackSpeedSettings(settings: PlaybackSpeedSettings) {
         try {
             val pitch = if (settings.preservePitch) 1.0f else settings.speed
@@ -619,6 +679,14 @@ class PlaybackService : MediaSessionService() {
                             currentPositionMs = pos,
                             durationMs = if (dur > 0) dur else _playerState.value.durationMs
                         )
+                        // The crossfade starts when the track has this much left, so the fade
+                        // ends exactly as the next track begins.
+                        if (crossfadeEnabled && dur > 0 && !crossfadeFadingOut) {
+                            val remaining = dur - pos
+                            if (remaining in 1L..crossfadeMs && player.hasNextMediaItem()) {
+                                startFadeOut(remaining)
+                            }
+                        }
                     }
                 } catch (e: Throwable) {
                     // A released player must not take the whole tracker down with it.

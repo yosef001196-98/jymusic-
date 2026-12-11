@@ -35,6 +35,9 @@ class UserPreferencesDataStore(private val context: Context) {
     private val KEY_SHUFFLE = booleanPreferencesKey("shuffle")
     private val KEY_REPEAT = stringPreferencesKey("repeat_mode")
     private val KEY_LIBRARY_SORT = stringPreferencesKey("library_sort")
+    private val KEY_LYRIC_FONT = floatPreferencesKey("lyric_font_scale")
+    private val KEY_CROSSFADE = booleanPreferencesKey("crossfade_enabled")
+    private val KEY_CROSSFADE_SECONDS = floatPreferencesKey("crossfade_seconds")
     private val KEY_LAST_SONG = stringPreferencesKey("last_song_id")
     private val KEY_LAST_POSITION = longPreferencesKey("last_position_ms")
 
@@ -52,12 +55,23 @@ class UserPreferencesDataStore(private val context: Context) {
             preservePitch = prefs[KEY_PRESERVE_PITCH] ?: true,
             shuffle = prefs[KEY_SHUFFLE] ?: false,
             repeatMode = prefs[KEY_REPEAT] ?: "OFF",
-            librarySort = prefs[KEY_LIBRARY_SORT] ?: "A_Z"
+            librarySort = prefs[KEY_LIBRARY_SORT] ?: "A_Z",
+            lyricFontScale = prefs[KEY_LYRIC_FONT] ?: 1.0f,
+            crossfadeEnabled = prefs[KEY_CROSSFADE] ?: false,
+            crossfadeSeconds = prefs[KEY_CROSSFADE_SECONDS] ?: 2.5f
         )
     }
 
     suspend fun setLibrarySort(sort: String) {
         context.dataStore.edit { it[KEY_LIBRARY_SORT] = sort }
+    }
+
+    suspend fun setLyricFontScale(scale: Float) {
+        context.dataStore.edit { it[KEY_LYRIC_FONT] = scale.coerceIn(0.8f, 1.6f) }
+    }
+
+    suspend fun setCrossfade(enabled: Boolean) {
+        context.dataStore.edit { it[KEY_CROSSFADE] = enabled }
     }
 
     /** Where the last track stopped, so opening the app puts him back on it. */
