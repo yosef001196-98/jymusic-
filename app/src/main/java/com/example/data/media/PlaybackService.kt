@@ -274,7 +274,12 @@ class PlaybackService : MediaSessionService() {
         loadQueue(activeQueue, index)
     }
 
-    private fun loadQueue(queue: List<Song>, startIndex: Int) {
+    private fun loadQueue(
+        queue: List<Song>,
+        startIndex: Int,
+        play: Boolean = true,
+        startPositionMs: Long = 0L
+    ) {
         if (queue.isEmpty()) return
         activeQueue = queue
         val safeIndex = startIndex.coerceIn(0, queue.size - 1)
@@ -290,16 +295,32 @@ class PlaybackService : MediaSessionService() {
         )
 
         try {
-            player.setMediaItems(queue.map { it.toMediaItem() }, safeIndex, 0L)
+            player.setMediaItems(queue.map { it.toMediaItem() }, safeIndex, startPositionMs.coerceAtLeast(0L))
             player.prepare()
             applyRepeatMode(_playerState.value.repeatMode)
             applyPlaybackSpeedSettings(_playerState.value.speedSettings)
-            player.play()
+            if (play) player.play() else player.pause()
             updateWidget()
         } catch (e: Exception) {
             Log.e("PlaybackService", "Error loading queue", e)
             _playerState.value = _playerState.value.copy(isBuffering = false, isPlaying = false)
         }
+    }
+
+    /**
+     * Loads a track at a position without starting it, so reopening the app puts the last
+     * song back on the bar exactly where it stopped, paused.
+     */
+    fun prepareSong(song: Song, playlist: List<Song>? = null, startPositionMs: Long = 0L) {
+        if (playlist != null && playlist.isNotEmpty()) {
+            originalQueue = playlist
+            activeQueue = playlist
+        } else if (activeQueue.none { it.id == song.id }) {
+            originalQueue = listOf(song)
+            activeQueue = listOf(song)
+        }
+        val index = activeQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        loadQueue(activeQueue, index, play = false, startPositionMs = startPositionMs)
     }
 
     fun togglePlayPause() {
