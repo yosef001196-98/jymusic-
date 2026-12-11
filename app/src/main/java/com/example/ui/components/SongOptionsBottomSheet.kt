@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notes
@@ -87,6 +88,7 @@ fun SongOptionsBottomSheet(
     onSleepTimer: () -> Unit = {},
     onDeleteRequest: () -> Unit,
     onSharePlaybackLog: () -> Unit = {},
+    onOpenPlaybackHealth: () -> Unit = {},
     lastStopReason: String? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -271,6 +273,15 @@ fun SongOptionsBottomSheet(
             Spacer(modifier = Modifier.height(4.dp))
             HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
             Spacer(modifier = Modifier.height(4.dp))
+
+            SheetActionItem(
+                icon = Icons.Default.Settings,
+                title = "Background playback",
+                onClick = {
+                    onDismiss()
+                    onOpenPlaybackHealth()
+                }
+            )
 
             // Diagnostics: the playback log answers "why did it stop", and the line under it
             // shows the last stop reason without opening anything.
