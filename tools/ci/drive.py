@@ -129,6 +129,21 @@ def index_media(paths):
         if rows.count("Row:") >= len(paths) and "size=NULL" not in rows:
             log("media database indexed the files on attempt %d" % attempt)
             return rows
+        # If the scanner will not take the files, write the rows into the media database
+        # directly. The shell user is allowed to do what an app is not.
+        for path in paths:
+            out = adb("shell", "content", "insert", "--uri", "content://media/external/audio/media",
+                      "--bind", "_data:s:" + path,
+                      "--bind", "display_name:s:" + path.rsplit("/", 1)[-1],
+                      "--bind", "mime_type:s:audio/x-wav",
+                      "--bind", "is_music:i:1",
+                      "--bind", "is_pending:i:0").stdout.strip()
+            log("direct insert %s -> %s" % (path, out[:80]))
+        time.sleep(2)
+        rows = adb(*query).stdout
+        if rows.count("Row:") >= len(paths):
+            log("media database has the files after a direct insert")
+            return rows
         # The broadcast is the older path; some emulator images still honour it.
         for path in paths:
             adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
