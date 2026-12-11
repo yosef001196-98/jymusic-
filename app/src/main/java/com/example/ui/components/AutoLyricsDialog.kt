@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,7 +120,7 @@ fun AutoLyricsDialog(
             onDismiss = onDismiss,
             onTranslate = viewModel::toggleTranslation,
             onEdit = { showEditor = true },
-            onWrongSong = viewModel::showSearchFields,
+            onWrongSong = viewModel::toggleSearchFields,
             onRetry = { viewModel.refresh(force = true) },
             onSearchAgain = viewModel::searchAgain,
             onSearchTitle = viewModel::updateSearchTitle,
@@ -427,9 +428,17 @@ private fun AutoBody(
                 )
                 if (state.showSearch) {
                     // "Wrong song?" was tapped: keep the lyrics on screen and offer the
-                    // manual search underneath.
+                    // manual search underneath. The panel is capped and scrolls inside itself,
+                    // so the words keep their room even on a short screen or a large font.
                     Spacer(modifier = Modifier.height(8.dp))
-                    SearchFields(state, onSearch, onTitle, onArtist, onEdit)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 190.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        SearchFields(state, onSearch, onTitle, onArtist, onEdit)
+                    }
                 }
             }
 
@@ -623,9 +632,9 @@ private fun LyricsList(
                         Text(
                             text = translated,
                             color = TextSecondary,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            modifier = Modifier.padding(top = 3.dp)
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                     }
                 }
@@ -676,8 +685,13 @@ private fun Actions(
             Spacer(Modifier.width(4.dp))
             Text("حدّث", color = TextSecondary, fontSize = 12.sp)
         }
+        // Same control both ways: it opens the fields, and closes them again.
         TextButton(onClick = onWrongSong) {
-            Text("مش دي الأغنية؟", color = TextSecondary, fontSize = 12.sp)
+            Text(
+                text = if (state.showSearch) "اقفل" else "مش دي الأغنية؟",
+                color = if (state.showSearch) BrandGreen else TextSecondary,
+                fontSize = 12.sp
+            )
         }
     }
 }
