@@ -52,6 +52,9 @@ class AudioPlayerManager(
     // cold start was silently dropped.
     private var pendingPlay: Pair<Song, List<Song>?>? = null
 
+    // A restore request that arrives before the service is bound.
+    private var pendingPrepare: Triple<Song, List<Song>?, Long>? = null
+
     // Settings restored from DataStore, applied as soon as the service is connected.
     private var pendingRestore: (PlaybackService) -> Unit = {}
 
@@ -69,6 +72,10 @@ class AudioPlayerManager(
                 }
                 pendingRestore(s)
                 pendingRestore = {}
+                pendingPrepare?.let { (song, playlist, position) ->
+                    pendingPrepare = null
+                    s.prepareSong(song, playlist, position)
+                }
                 pendingPlay?.let { (song, playlist) ->
                     pendingPlay = null
                     s.playSong(song, playlist)
@@ -133,6 +140,15 @@ class AudioPlayerManager(
         } else {
             pendingPlay = song to playlist
             startAndBindService()
+        }
+    }
+
+    fun prepareSong(song: Song, playlist: List<Song>? = null, positionMs: Long = 0L) {
+        val service = playbackService
+        if (service != null) {
+            service.prepareSong(song, playlist, positionMs)
+        } else {
+            pendingPrepare = Triple(song, playlist, positionMs)
         }
     }
 
