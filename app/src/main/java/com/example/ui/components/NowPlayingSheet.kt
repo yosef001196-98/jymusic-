@@ -1035,6 +1035,10 @@ private fun SlicedArtwork(
         val h = size.height.toInt()
         if (w <= 0 || h <= 0) return@Canvas
         val sliceHeight = size.height / slices
+        // The art is drawn a little wider than the frame so a slice sliding sideways never
+        // uncovers the background at the edges.
+        val bleed = (w * 0.06f).toInt()
+        val drawWidth = w + bleed * 2
         for (i in 0 until slices) {
             val phase = progress * 2f * PI.toFloat() + i * 0.85f
             val dx = sin(phase) * amplitude
@@ -1049,8 +1053,8 @@ private fun SlicedArtwork(
                         image = image,
                         srcOffset = IntOffset.Zero,
                         srcSize = IntSize(image.width, image.height),
-                        dstOffset = IntOffset(0, 0),
-                        dstSize = IntSize(w, h)
+                        dstOffset = IntOffset(-bleed, 0),
+                        dstSize = IntSize(drawWidth, h)
                     )
                 }
             }
