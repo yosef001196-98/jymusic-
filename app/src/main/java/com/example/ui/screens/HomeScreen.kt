@@ -865,7 +865,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onEditTags = { viewModel.showEditTagsDialog.value = true },
                 onOpenAutoLyrics = { viewModel.openLyrics(it) },
                 onSleepTimer = { viewModel.showSleepTimerDialog.value = true },
-                onDeleteRequest = { viewModel.showDeleteConfirmDialog.value = true }
+                onDeleteRequest = { viewModel.showDeleteConfirmDialog.value = true },
+                onSharePlaybackLog = {
+                    com.example.data.media.PlaybackLog.share(appContext)
+                },
+                lastStopReason = com.example.data.media.PlaybackLog.lastStopReason(appContext)
             )
         }
 
