@@ -157,6 +157,17 @@ fun SongOptionsBottomSheet(
                 }
             }
 
+            // Its own line: how often this track has been played and when it last was.
+            Text(
+                text = playStatsLine(song),
+                color = TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 10.dp)
+                    .testTag("song_play_stats")
+            )
+
             HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -572,3 +583,34 @@ fun EditTrackTagsDialog(
     }
 }
 
+/**
+ * "Played 12 times · last played 3 days ago". Kept as one plain sentence so it reads the same
+ * in Arabic, where the numbers stay Latin and the words around them mirror.
+ */
+internal fun playStatsLine(song: Song, now: Long = System.currentTimeMillis()): String {
+    if (song.playCount <= 0) return "Not played yet"
+    val times = if (song.playCount == 1) "Played once" else "Played ${song.playCount} times"
+    if (song.lastPlayed <= 0L) return times
+    val ago = now - song.lastPlayed
+    val whenText = when {
+        ago < 60_000L -> "just now"
+        ago < 3_600_000L -> "${ago / 60_000L} min ago"
+        ago < 86_400_000L -> {
+            val hours = ago / 3_600_000L
+            if (hours == 1L) "1 hour ago" else "$hours hours ago"
+        }
+        ago < 2_592_000_000L -> {
+            val days = ago / 86_400_000L
+            if (days == 1L) "yesterday" else "$days days ago"
+        }
+        ago < 31_536_000_000L -> {
+            val months = ago / 2_592_000_000L
+            if (months == 1L) "1 month ago" else "$months months ago"
+        }
+        else -> {
+            val years = ago / 31_536_000_000L
+            if (years == 1L) "1 year ago" else "$years years ago"
+        }
+    }
+    return "$times \u00b7 last played $whenText"
+}
