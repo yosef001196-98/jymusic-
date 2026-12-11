@@ -52,12 +52,24 @@ jobs:
 
     - name: Build Debug APK
       run: |
+        set -o pipefail
         if [ -f ./gradlew ]; then
           chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
         else
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace 2>&1 | tee /tmp/build.log
         fi
+
+    # Compiler errors land in the run summary, so a failure can be read without the log viewer.
+    - name: Show compile errors in the summary
+      if: failure()
+      run: |
+        {
+          echo '### Build errors'
+          echo '```'
+          grep -E "^e: |error:|FAILURE:|Caused by:" /tmp/build.log | head -40 || echo 'no compiler lines captured'
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload Debug APK Artifact
       uses: actions/upload-artifact@v4
