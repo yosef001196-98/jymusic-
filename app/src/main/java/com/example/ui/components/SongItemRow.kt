@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +48,23 @@ import com.example.ui.theme.SurfaceDark3
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+/**
+ * Quiet per-track tints. A fixed, low-saturation set keeps every row distinguishable
+ * without inventing colours that clash with the theme. Picked by a stable hash of the
+ * song id, so a track always gets the same colour.
+ */
+private val jyRowTints = listOf(
+    Color(0xFF2E7D6B), // teal
+    Color(0xFF3B5EA8), // indigo
+    Color(0xFF8A6A2F), // amber
+    Color(0xFF8C4A5B), // rose
+    Color(0xFF6A4C93), // violet
+    Color(0xFF2F6E8A)  // cyan
+)
+
+private fun jyRowTint(songId: String): Color =
+    jyRowTints[(songId.hashCode() and 0x7fffffff) % jyRowTints.size]
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongItemRow(
@@ -64,11 +82,13 @@ fun SongItemRow(
     val palette = LocalJyPalette.current
     val haptic = LocalHapticFeedback.current
 
+    val rowTint = remember(song.id) { jyRowTint(song.id) }
+
     val backgroundColor by animateColorAsState(
         targetValue = when {
             isSelected -> palette.accent.copy(alpha = 0.15f)
             isCurrent -> palette.surface
-            else -> Color.Transparent
+            else -> rowTint.copy(alpha = 0.10f)
         },
         label = "bgColor"
     )
@@ -106,7 +126,7 @@ fun SongItemRow(
             modifier = Modifier
                 .size(56.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(palette.surfaceHighest),
+                .background(rowTint.copy(alpha = 0.28f)),
             contentAlignment = Alignment.Center
         ) {
             if (!song.albumArtUri.isNullOrEmpty()) {
@@ -120,7 +140,7 @@ fun SongItemRow(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = palette.textSecondary,
+                    tint = rowTint.copy(alpha = 0.85f),
                     modifier = Modifier.size(24.dp)
                 )
             }
