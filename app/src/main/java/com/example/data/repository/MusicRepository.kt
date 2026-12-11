@@ -213,6 +213,10 @@ class MusicRepository(
         }
     }
 
+    suspend fun setLibrarySort(sort: String) = withContext(Dispatchers.IO) {
+        preferencesDataStore.setLibrarySort(sort)
+    }
+
     suspend fun saveLastPlayed(songId: String, positionMs: Long) = withContext(Dispatchers.IO) {
         preferencesDataStore.setLastPlayed(songId, positionMs)
     }
