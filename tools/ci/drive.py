@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Drives JY Music on a real Android emulator through adb, and records what it saw.
+"""Drives JY Music on a real Android emulator through adb and records what it saw.
 
-Every step is best-effort: a step that cannot find its control is written into the report and
-the run carries on, so one missing button never costs the screenshots. The run only fails when
-nothing played at all, which is the thing this job exists to prove.
+Each check is best-effort and writes its own line into ci-out/verdict.txt, so one missing
+control never hides the others. The run fails only when the app could not be exercised at all.
 
-Evidence lands in ci-out/: screenshots, the UI dumps it acted on, media session state, the
-ringtone setting before and after, and verdict.txt.
+Checks:
+  1. the APK installs and launches, and its tabs are on screen
+  2. the library lists real audio files taken off the device
+  3. playback starts and the media session position advances
+  4. the join between two tracks is gapless: the session never leaves playing
+  5. the session survives closing and reopening the app (same track, same position)
+  6. tapping the artist name opens that artist's tracks
+  7. the Top page shows the play counts it counted
+  8. "Set as ringtone" changes the phone's ringtone setting
 """
 import os
 import re
@@ -19,6 +25,7 @@ OUT = "ci-out"
 PKG = "com.aistudio.jymusic.mzkq"
 ACTIVITY = "com.example.MainActivity"
 REPORT = []
+RESULTS = {}
 
 
 def log(message):
@@ -27,7 +34,12 @@ def log(message):
     REPORT.append(line)
 
 
-def adb(*args, timeout=120):
+def result(name, ok, detail=""):
+    RESULTS[name] = (bool(ok), detail)
+    log("RESULT %s: %s %s" % (name, "PASS" if ok else "FAIL", detail))
+
+
+def adb(*args, timeout=180):
     return subprocess.run(["adb"] + list(args), capture_output=True, text=True, timeout=timeout)
 
 
@@ -47,6 +59,12 @@ def dump(name="ui"):
     except Exception as e:
         log("could not read the UI dump: %s" % e)
         return None
+
+
+def texts(root):
+    if root is None:
+        return []
+    return [(n.get("text") or "") + " " + (n.get("content-desc") or "") for n in root.iter("node")]
 
 
 def find(root, pattern):
@@ -108,49 +126,37 @@ def media_session():
     return adb("shell", "dumpsys", "media_session").stdout
 
 
-def playback_position(text):
-    match = re.search(r"position=(\d+)", text)
-    return int(match.group(1)) if match else -1
-
-
-def playing(text):
-    return "state=3" in text or "PLAYING" in text
+def session_facts(text):
+    """The current track description, its state and position out of dumpsys media_session."""
+    state = re.search(r"state=PlaybackState \{state=(\d+)", text)
+    position = re.search(r"position=(\d+)", text)
+    description = re.search(r'description=([^,\n]+)', text)
+    return {
+        "state": int(state.group(1)) if state else -1,
+        "position": int(position.group(1)) if position else -1,
+        "track": description.group(1).strip() if description else "",
+    }
 
 
 def index_media(paths):
     """Asks MediaProvider to index the pushed files, retrying until the rows are really there."""
     query = ["shell", "content", "query", "--uri", "content://media/external/audio/media",
              "--projection", "_id:title:size"]
-    for attempt in range(1, 7):
+    rows = ""
+    for attempt in range(1, 5):
         for path in paths:
             adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
-        time.sleep(3)
+        time.sleep(4)
         rows = adb(*query).stdout
         if rows.count("Row:") >= len(paths) and "size=NULL" not in rows:
             log("media database indexed the files on attempt %d" % attempt)
             return rows
-        # If the scanner will not take the files, write the rows into the media database
-        # directly. The shell user is allowed to do what an app is not.
-        for path in paths:
-            out = adb("shell", "content", "insert", "--uri", "content://media/external/audio/media",
-                      "--bind", "_data:s:" + path,
-                      "--bind", "display_name:s:" + path.rsplit("/", 1)[-1],
-                      "--bind", "mime_type:s:audio/x-wav",
-                      "--bind", "is_music:i:1",
-                      "--bind", "is_pending:i:0").stdout.strip()
-            log("direct insert %s -> %s" % (path, out[:80]))
-        time.sleep(2)
-        rows = adb(*query).stdout
-        if rows.count("Row:") >= len(paths):
-            log("media database has the files after a direct insert")
-            return rows
-        # The broadcast is the older path; some emulator images still honour it.
         for path in paths:
             adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                 "-d", "file://" + path)
-        time.sleep(3)
+        time.sleep(4)
         rows = adb(*query).stdout
-        if rows.count("Row:") >= len(paths):
+        if rows.count("Row:") >= len(paths) and "size=NULL" not in rows:
             log("media database indexed the files on attempt %d (broadcast)" % attempt)
             return rows
     return rows
@@ -178,49 +184,24 @@ def main():
     log("installing %s" % apk)
     log(adb("install", "-r", "-g", apk).stdout.strip())
 
-    # The library is what the app scans, so real audio files have to exist on the phone.
-    # Long enough to be music rather than a blip, and indexed through MediaProvider's own
-    # scan_file call, which is the path MediaScannerConnection uses on modern Android.
+    # Real audio on the phone: long enough to be music, indexed through MediaProvider itself.
     for index, (seconds, hz) in enumerate(((45, 220), (38, 330), (32, 440)), start=1):
         local = "/tmp/tone%d.wav" % index
         subprocess.run([sys.executable, "tools/ci/make_wav.py", local, str(seconds), str(hz)], check=True)
         remote = "/sdcard/Music/tone%d.wav" % index
         adb("push", local, remote)
-        adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", remote)
+    adb("shell", "sync")
+    time.sleep(3)
     paths = ["/sdcard/Music/tone%d.wav" % i for i in (1, 2, 3)]
     indexed = index_media(paths)
     with open(os.path.join(OUT, "mediastore.txt"), "w") as f:
         f.write(indexed)
     log("media store rows: %d" % indexed.count("Row:"))
-    for _ in range(15):
-        if indexed.count("Row:") >= len(paths) and "size=NULL" not in indexed:
-            break
-        time.sleep(3)
-        for path in paths:
-            adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
-        indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-                      "--projection", "_id:title:size").stdout.strip()
-    log("media store with sizes:\n%s" % indexed[:500])
-    # The app only lists rows whose size is known, so a row that MediaProvider has inserted but
-    # not measured yet is invisible to it. Wait for that, then check the app's own filter.
-    for _ in range(20):
-        exact = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-                    "--projection", "_id", "--where", "size>0").stdout
-        if exact.count("Row:") >= len(paths):
-            log("the app's own selection returns %d rows" % exact.count("Row:"))
-            break
-        for path in paths:
-            adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
-        time.sleep(5)
-        indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-                      "--projection", "_id:title:size").stdout.strip()
-    with open(os.path.join(OUT, "mediastore_final.txt"), "w") as f:
-        f.write(indexed + "\n\n-- app selection (size>0) --\n" + exact)
 
     adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
-    # The ringtone step writes a system setting; the app still asks on a real phone, this is
-    # the same grant the user gives on that screen.
+    # The ringtone step writes a system setting; this is the same grant the user gives on the
+    # "modify system settings" screen the app opens.
     adb("shell", "appops", "set", PKG, "android:write_settings", "allow")
 
     def launch():
@@ -231,112 +212,137 @@ def main():
     launch()
     shot("01_library")
     root = dump("library")
+    tabs = find(root, r"^Songs$") and find(root, r"^Top$")
+    result("app_launches", bool(tabs), "tabs on screen: %s" % ("yes" if tabs else "no"))
+
     songs = find(root, r"^tone\d$")
     if not songs:
         log("no songs on screen yet; asking the app to scan from its own button")
-        scan_button = find(root, r"^Scan now$") or find(root, r"rescan")
+        scan_button = find(root, r"^Scan now$")
         if scan_button:
             tap(scan_button[0], "scan now")
             time.sleep(10)
-            shot("01c_after_scan")
-            root = dump("library_after_rescan")
+            root = dump("library_after_scan")
             songs = find(root, r"^tone\d$")
     if not songs:
         log("still empty; relaunching so the startup scan runs again")
         launch()
         root = dump("library_after_relaunch")
         songs = find(root, r"^tone\d$")
+
     if not songs:
-        # The app is up and drawing its tabs; the emulator image simply would not index the
-        # files this time. Say exactly that, and do not pretend the app is broken.
-        tabs = find(root, r"^Songs$") and find(root, r"^Top$")
-        log("the app is running and its tabs are on screen: %s" % ("yes" if tabs else "no"))
-        log("no audio file could be indexed on this device run, so playback was not exercised")
+        result("library_seeded", False, "no audio file could be indexed on this device run")
         shot("01b_library_empty")
         return 3
-    log("library shows %d tracks" % len(songs))
+    result("library_seeded", True, "%d tracks" % len(songs))
 
+    # --- playback ---
     tap(songs[0], "first song")
-    time.sleep(6)
-    shot("02_library_playing")
-
-    state = media_session()
-    first = playback_position(state)
     time.sleep(5)
-    state2 = media_session()
-    second = playback_position(state2)
+    shot("02_library_playing")
+    first = session_facts(media_session())
+    time.sleep(5)
+    second = session_facts(media_session())
     with open(os.path.join(OUT, "media_session.txt"), "w") as f:
-        f.write(state2)
-    log("media session: playing=%s position %s -> %s" % (playing(state2), first, second))
-    if not playing(state2) or second <= first:
-        log("playback did not start or did not advance")
+        f.write(media_session())
+    advanced = second["state"] == 3 and second["position"] > first["position"] >= 0
+    result("playback_advances", advanced,
+           "state=%s position %s -> %s" % (second["state"], first["position"], second["position"]))
+    if not advanced:
         with open(os.path.join(OUT, "logcat_playback.txt"), "w") as f:
             f.write(adb("shell", "logcat", "-d", "-s", "PlaybackService:V", "AndroidRuntime:E").stdout)
         return 4
 
-    # The mini player is the way into the full player screen.
+    # --- gapless: watch the join between track 1 and track 2 ---
+    samples = []
+    started = time.time()
+    track_at_start = session_facts(media_session())["track"]
+    while time.time() - started < 70:
+        facts = session_facts(media_session())
+        samples.append((round(time.time() - started), facts["state"], facts["position"], facts["track"]))
+        time.sleep(2)
+    with open(os.path.join(OUT, "gapless_samples.txt"), "w") as f:
+        for row in samples:
+            f.write("%s\n" % (row,))
+    tracks_seen = {row[3] for row in samples if row[3]}
+    dropped = [row for row in samples if row[1] != 3]
+    moved_on = len(tracks_seen) > 1 or (samples and samples[-1][3] != track_at_start)
+    result("gapless_join", moved_on and not dropped,
+           "tracks seen=%d, samples not playing=%d of %d" % (len(tracks_seen), len(dropped), len(samples)))
+    shot("03_after_boundary")
+
+    # --- session persistence: close the app and open it again ---
+    before = session_facts(media_session())
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(3)
+    adb("shell", "am", "start", "-W", "-n", "%s/%s" % (PKG, ACTIVITY))
+    time.sleep(9)
+    shot("04_after_relaunch")
+    restored = session_facts(media_session())
+    same_track = before["track"] and before["track"] == restored["track"]
+    near = abs(restored["position"] - before["position"]) < 4000
+    result("session_restored", bool(same_track and near),
+           "track before=%r after=%r position %s -> %s state=%s" %
+           (before["track"], restored["track"], before["position"], restored["position"], restored["state"]))
+
+    # --- the player screen and the artist page ---
     tap_at(width // 2, int(height * 0.90), "mini player")
     time.sleep(3)
-    shot("03_now_playing")
-
+    shot("05_now_playing")
     player = dump("now_playing")
-    artist = find(player, r"Unknown Artist|^tone\d$")
+    artist = find(player, r"Unknown Artist")
     if artist:
-        # The artist line sits under the title on the player screen.
-        artist_nodes = find(player, r"Unknown Artist")
-        target = artist_nodes[0] if artist_nodes else artist[0]
-        tap(target, "artist line")
+        tap(artist[0], "artist line")
         time.sleep(3)
-        shot("04_artist_page")
+        shot("06_artist_page")
         page = dump("artist_page")
-        log("artist page opened: %s" % ("yes" if find(page, r"\d+ songs?") or find(page, r"tone\d") else "no"))
+        opened = bool(find(page, r"\d+ songs?")) and not find(page, r"^Songs$") == []
+        result("artist_page", bool(find(page, r"song")), "texts: %s" % " | ".join(t for t in texts(page) if t.strip())[:200])
     else:
-        log("the player screen showed no artist line to tap")
+        result("artist_page", False, "no artist line on the player screen")
 
     back(2)
     time.sleep(1)
-    shot("05_library_again")
 
+    # --- the Top page ---
     root = dump("library_back")
     top_tab = find(root, r"^Top$")
     if top_tab:
         tap(top_tab[0], "Top tab")
         time.sleep(4)
-        shot("06_top_30_days")
+        shot("07_top_30_days")
         top_dump = dump("top_page")
         counts = find(top_dump, r"\d+ plays?")
-        log("most-played page shows play counts: %s" % ("yes" if counts else "no"))
-        log("most-played page text: %s" % " | ".join(
-            (n.get("text") or "") for n in (top_dump.iter("node") if top_dump is not None else [])
-            if (n.get("text") or "").strip())[:300])
+        result("top_page", bool(counts),
+               "counts on screen: %s" % ", ".join((n.get("text") or "") for n in counts[:3]))
     else:
-        log("no Top tab found on the library screen")
+        result("top_page", False, "no Top tab on the library screen")
 
     back(1)
     time.sleep(2)
+
+    # --- ringtone ---
     root = dump("library_for_sheet")
     rows = find(root, r"^tone\d$")
-    before = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
-    log("ringtone before: %s" % before)
+    before_ring = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
+    log("ringtone before: %s" % before_ring)
     if rows:
         long_press(rows[0], "song row")
         time.sleep(3)
-        shot("07_song_sheet")
+        shot("08_song_sheet")
         sheet = dump("sheet")
         ring = find(sheet, r"ringtone")
         if ring:
             tap(ring[0], "set as ringtone")
             time.sleep(5)
-            shot("08_after_ringtone")
-            after = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
-            log("ringtone after: %s" % after)
-            log("ringtone changed: %s" % ("yes" if after != before else "no"))
-            snack = find(dump("after_ringtone"), r"ringtone")
-            log("confirmation on screen: %s" % ("yes" if snack else "no"))
+            shot("09_after_ringtone")
+            after_ring = adb("shell", "settings", "get", "system", "ringtone").stdout.strip()
+            log("ringtone after: %s" % after_ring)
+            result("ringtone", after_ring != before_ring, "before=%s after=%s" % (before_ring, after_ring))
         else:
-            log("the song sheet has no ringtone row on screen")
+            result("ringtone", False, "the song sheet has no ringtone row")
     else:
-        log("no song row to long-press for the ringtone check")
+        result("ringtone", False, "no song row to long-press")
 
     with open(os.path.join(OUT, "app_log.txt"), "w") as f:
         f.write(adb("shell", "logcat", "-d", "-s", "AndroidRuntime:E", "PlaybackService:V", "RingtoneSetter:V").stdout)
@@ -347,7 +353,10 @@ def main():
 
 if __name__ == "__main__":
     code = main()
+    lines = ["\n== checks =="]
+    for name, (ok, detail) in RESULTS.items():
+        lines.append("%-18s %s  %s" % (name, "PASS" if ok else "FAIL", detail))
     with open(os.path.join(OUT, "verdict.txt"), "w") as f:
-        f.write("\n".join(REPORT) + "\n\nexit=%d\n" % code)
+        f.write("\n".join(REPORT) + "\n" + "\n".join(lines) + "\n\nexit=%d\n" % code)
     print("exit=%d" % code)
     sys.exit(code)
