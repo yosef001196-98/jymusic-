@@ -75,7 +75,9 @@ data class UserPreferences(
     val playbackSpeed: Float = 1.0f,
     val preservePitch: Boolean = true,
     val shuffle: Boolean = false,
-    val repeatMode: String = "OFF" // OFF, ALL, ONE
+    val repeatMode: String = "OFF", // OFF, ALL, ONE
+    // How the songs list is ordered: A_Z, NEWEST, MOST_PLAYED.
+    val librarySort: String = "A_Z"
 )
 
 fun formatSongCount(count: Int): String {
