@@ -103,6 +103,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Now Playing.
@@ -664,6 +667,11 @@ private fun SeekBar(
     fun fractionFor(x: Float): Float =
         if (barWidthPx > 0f) (x / barWidthPx).coerceIn(0f, 1f) else 0f
 
+    // The bar is always left-to-right, whatever the app language: the fill grows from the
+    // left, the thumb rides on its end, elapsed sits on the left and the remaining time on
+    // the right. Without this the RTL layout anchors the fill on the right and pushes the
+    // minus sign of the remaining time to the wrong side of the number.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -736,6 +744,7 @@ private fun SeekBar(
                 color = palette.textSecondary
             )
         }
+    }
     }
 }
 
