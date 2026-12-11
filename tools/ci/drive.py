@@ -72,7 +72,9 @@ def find(root, pattern):
         return []
     hits = []
     for node in root.iter("node"):
-        text = (node.get("text") or "") + " " + (node.get("content-desc") or "")
+        # Stripped: a node's text and its content-desc are joined with a space, and an anchored
+        # pattern has to match the value itself, not the joined string with a trailing space.
+        text = ((node.get("text") or "") + " " + (node.get("content-desc") or "")).strip()
         if re.search(pattern, text, re.IGNORECASE):
             hits.append(node)
     return hits
