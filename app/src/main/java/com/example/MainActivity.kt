@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.example.data.media.PlaybackLog.installCrashHandler(applicationContext)
         setContent {
             MyApplicationTheme {
                 val viewModel: MusicViewModel = viewModel()
