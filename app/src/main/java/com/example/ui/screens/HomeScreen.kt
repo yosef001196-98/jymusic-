@@ -249,6 +249,9 @@ fun HomeScreen(viewModel: MusicViewModel) {
         contract = ActivityResultContracts.PickVisualMedia()
     ) { picked -> if (picked != null) coverCropUri = picked }
 
+    // Why playback can stop on its own, and the switch that fixes it.
+    var showPlaybackHealth by remember { mutableStateOf(false) }
+
     // The user's own profile: photo and name, both stored on this phone.
     var showProfile by remember { mutableStateOf(false) }
     var profileCropUri by remember { mutableStateOf<Uri?>(null) }
@@ -869,6 +872,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onSharePlaybackLog = {
                     com.example.data.media.PlaybackLog.share(appContext)
                 },
+                onOpenPlaybackHealth = { showPlaybackHealth = true },
                 lastStopReason = com.example.data.media.PlaybackLog.lastStopReason(appContext)
             )
         }
@@ -1036,6 +1040,20 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 onPlaylistSelected = { plId, plName ->
                     viewModel.addSongsToPlaylist(plId, plName, targetIds)
                 }
+            )
+        }
+
+        if (showPlaybackHealth) {
+            com.example.ui.components.PlaybackHealthDialog(
+                batteryExempt = com.example.data.media.PlaybackGuard.isExempt(appContext),
+                notificationsAllowed = com.example.data.media.PlaybackGuard.notificationsAllowed(appContext),
+                oemName = com.example.data.media.PlaybackGuard.aggressiveOem(),
+                stopCount = com.example.data.media.PlaybackGuard.stopCount(appContext),
+                onRequestExemption = {
+                    com.example.data.media.PlaybackGuard.requestExemption(appContext)
+                    showPlaybackHealth = false
+                },
+                onDismiss = { showPlaybackHealth = false }
             )
         }
 
