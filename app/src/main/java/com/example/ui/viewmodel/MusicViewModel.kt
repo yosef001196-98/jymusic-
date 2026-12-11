@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -56,6 +57,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val hiddenCount: StateFlow<Int> = repository.hiddenCount
     val songFolders: StateFlow<List<SongFolder>> = repository.songFolders
     val userPreferences: StateFlow<UserPreferences> = repository.userPreferences
+    // The songs list order, kept in preferences so it survives a restart.
+    val librarySort: StateFlow<String> = repository.userPreferences
+        .map { it.librarySort }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "A_Z")
 
     private val _selectedTab = MutableStateFlow(MusicTab.SONGS)
     val selectedTab: StateFlow<MusicTab> = _selectedTab.asStateFlow()
@@ -174,6 +179,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
+    }
+
+    fun setLibrarySort(sort: String) {
+        viewModelScope.launch { repository.setLibrarySort(sort) }
     }
 
     fun setSelectedTab(tab: MusicTab) {
