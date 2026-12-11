@@ -18,8 +18,8 @@ android {
     targetSdk = 36
     // Both numbers move together for every published build; the version line under the songs
     // list shows them, so two builds can always be told apart.
-    versionCode = 20
-    versionName = "1.19"
+    versionCode = 21
+    versionName = "1.20"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
