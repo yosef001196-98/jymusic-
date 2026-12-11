@@ -561,7 +561,11 @@ class ScreenshotTest {
      * elapsed sits on the left and "-1:29" on the right.
      */
     @Test
-    fun realAppNowPlayingRtl() = shoot("real_app_now_playing_rtl") {
+    fun realAppNowPlayingRtl() {
+        val photo = writeTestPhoto("np_cover_rtl.png")
+        val art = "file://" + photo
+        val track = songs[4].copy(albumArtUri = art, artOverride = art)
+        shoot("real_app_now_playing_rtl") {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             MyApplicationTheme {
                 Box(Modifier.fillMaxSize().background(JYColor.Background)) {
@@ -583,6 +587,7 @@ class ScreenshotTest {
                     )
                 }
             }
+        }
         }
     }
 
