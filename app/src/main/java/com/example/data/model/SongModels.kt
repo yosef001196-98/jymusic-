@@ -14,6 +14,8 @@ data class Song(
     val folderPath: String = "",
     val playCount: Int = 0,
     val lastPlayed: Long = 0L,
+    // When the file landed on the phone, used by the "newest" sort.
+    val dateAdded: Long = 0L,
     val isLiked: Boolean = false,
     val lyrics: String? = null,
     val isDemo: Boolean = false
