@@ -1,7 +1,13 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -525,21 +531,38 @@ private fun TitleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = song.title,
-                style = JYType.Display,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = song.artist,
-                style = JYType.Artist,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // The title and artist slide in from the side when the track changes, so the
+            // switch reads as a move rather than a jump. Short and shallow on purpose.
+            AnimatedContent(
+                targetState = song,
+                transitionSpec = {
+                    (slideInHorizontally(animationSpec = tween(durationMillis = 260)) { it / 7 } +
+                        fadeIn(animationSpec = tween(durationMillis = 220)))
+                        .togetherWith(
+                            slideOutHorizontally(animationSpec = tween(durationMillis = 260)) { -it / 7 } +
+                                fadeOut(animationSpec = tween(durationMillis = 150))
+                        )
+                },
+                label = "titleSlide"
+            ) { shown ->
+                Column {
+                    Text(
+                        text = shown.title,
+                        style = JYType.Display,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = shown.artist,
+                        style = JYType.Artist,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
         val heartScale by animateFloatAsState(
