@@ -93,8 +93,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -524,7 +522,7 @@ private fun Artwork(
     ) {
         val artBitmap = rememberArtBitmap(song.albumArtUri)
         when {
-            artBitmap != null -> SlicedArtwork(
+            artBitmap != null -> DriftingArtwork(
                 image = artBitmap,
                 progress = progress,
                 contentDescription = song.title
@@ -1014,18 +1012,17 @@ internal fun formatTime(ms: Long): String {
 }
 
 /**
- * The cover is drawn as thin horizontal slices whose sideways offset drifts with the
- * playback position, so the art breathes with the track instead of sitting still.
- * The shift is a few dp at most; it never moves the edges enough to read as a glitch.
+ * The cover drifts a couple of dp sideways with the playback position, so the art moves
+ * with the track. It is drawn 6% wider than the frame, which means no edge can ever be
+ * exposed and there is nothing to step or notch: one bitmap, one draw call.
  */
 @Composable
-private fun SlicedArtwork(
+private fun DriftingArtwork(
     image: ImageBitmap,
     progress: Float,
     contentDescription: String?
 ) {
-    val slices = 14
-    val amplitude = with(androidx.compose.ui.platform.LocalDensity.current) { 3.5.dp.toPx() }
+    val amplitude = with(androidx.compose.ui.platform.LocalDensity.current) { 2.dp.toPx() }
     Canvas(
         modifier = Modifier
             .fillMaxSize()
@@ -1034,37 +1031,21 @@ private fun SlicedArtwork(
         val w = size.width.toInt()
         val h = size.height.toInt()
         if (w <= 0 || h <= 0) return@Canvas
-        val sliceHeight = size.height / slices
-        // The art is drawn a little wider than the frame so a slice sliding sideways never
-        // uncovers the background at the edges.
         val bleed = (w * 0.06f).toInt()
-        val drawWidth = w + bleed * 2
-        for (i in 0 until slices) {
-            val phase = progress * 2f * PI.toFloat() + i * 0.85f
-            val dx = sin(phase) * amplitude
-            clipRect(
-                left = 0f,
-                top = i * sliceHeight,
-                right = size.width,
-                bottom = (i + 1) * sliceHeight
-            ) {
-                translate(left = dx) {
-                    drawImage(
-                        image = image,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(image.width, image.height),
-                        dstOffset = IntOffset(-bleed, 0),
-                        dstSize = IntSize(drawWidth, h)
-                    )
-                }
-            }
-        }
+        val dx = sin(progress * 2f * PI.toFloat()) * amplitude
+        drawImage(
+            image = image,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(image.width, image.height),
+            dstOffset = IntOffset(-bleed + dx.toInt(), 0),
+            dstSize = IntSize(w + bleed * 2, h)
+        )
     }
 }
 
 /**
- * Decodes the cover once per uri at no more than 512px, off the main thread, so the
- * sliced drawing has a small bitmap to work with and startup is not held up.
+ * Decodes the cover once per uri at no more than 512px, off the main thread, so drawing
+ * it is cheap and startup is not held up.
  */
 @Composable
 private fun rememberArtBitmap(uri: String?): ImageBitmap? {
