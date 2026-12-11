@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -133,6 +134,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         playerManager.onSongStartedListener = { song ->
             viewModelScope.launch {
                 repository.recordSongPlayed(song)
+            }
+        }
+        // Put the last track back on the bar, paused, exactly where it stopped. Runs once the
+        // library has loaded, and never fights a song that is already playing.
+        viewModelScope.launch {
+            if (playerManager.playerState.value.currentSong != null) return@launch
+            val songs = repository.allSongs.filter { it.isNotEmpty() }.first()
+            val (lastId, lastPosition) = repository.lastPlayed()
+            val song = songs.firstOrNull { it.id == lastId } ?: return@launch
+            // Stopping in the last few seconds of a track means it finished; start it over.
+            val position = if (song.durationMs > 0L && lastPosition > song.durationMs - 3000L) 0L else lastPosition
+            playerManager.prepareSong(song, songs, position)
+        }
+        // Remember where playback is, on pause and every few seconds while playing.
+        viewModelScope.launch {
+            var lastSavedAt = 0L
+            playerManager.playerState.collect { state ->
+                val song = state.currentSong ?: return@collect
+                val now = System.currentTimeMillis()
+                if (!state.isPlaying || now - lastSavedAt > 5000L) {
+                    lastSavedAt = now
+                    repository.saveLastPlayed(song.id, state.currentPositionMs)
+                }
             }
         }
         // Put the saved equalizer/speed/shuffle/repeat back on the player.
