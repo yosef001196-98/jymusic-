@@ -596,6 +596,63 @@ class ScreenshotTest {
     @Test
     fun lyricsCleanC() = shootTheme("lyrics_clean_c", greenTheme) { LyricsMockup(2) }
 
+    /**
+     * Now Playing with a real cover: the ambient background takes its colour, the cover is drawn
+     * in slices that shift with the position, and the title block is in place.
+     */
+    @Test
+    fun realAppNowPlayingArt() {
+        val photo = writeTestPhoto("np_cover.png")
+        val art = "file://" + photo
+        val track = songs[4].copy(albumArtUri = art, artOverride = art)
+        shoot("real_app_now_playing_art") {
+            MyApplicationTheme {
+                Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                    NowPlayingSheet(
+                        isVisible = true,
+                        playerState = PlayerState(
+                            currentSong = track,
+                            isPlaying = true,
+                            currentPositionMs = 589_000,
+                            durationMs = 754_000,
+                            queue = listOf(track),
+                            queueIndex = 0
+                        ),
+                        onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                        onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                        onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                        onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                        onOpenEqualizer = {}, onOpenQueue = {}
+                    )
+                }
+            }
+        }
+    }
+
+    /** The songs list: every row without its own cover gets a tint of its own. */
+    @Test
+    fun realAppSongsTints() = shoot("real_app_songs_tints") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                    Text(
+                        "Songs",
+                        color = JYColor.TextPrimary,
+                        fontSize = 26.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp)
+                    )
+                    songs.forEachIndexed { i, s ->
+                        SongItemRow(
+                            song = s, isPlaying = false, isCurrent = i == 1,
+                            isSelecting = false, isSelected = false,
+                            onClick = {}, onLongClick = {}, onMenuClick = {}
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- existing shots
 
     @Test
