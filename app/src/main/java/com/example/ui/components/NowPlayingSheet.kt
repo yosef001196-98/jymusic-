@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -59,11 +60,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -77,6 +81,7 @@ import com.example.ui.theme.JYRadius
 import com.example.ui.theme.JYSize
 import com.example.ui.theme.JYSpace
 import com.example.ui.theme.JYType
+import kotlin.math.roundToInt
 
 /**
  * Now Playing.
@@ -556,7 +561,6 @@ private fun TitleRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekBar(
     positionMs: Long,
@@ -564,78 +568,98 @@ private fun SeekBar(
     onSeek: (Long) -> Unit
 ) {
     val palette = LocalJyPalette.current
+    val density = LocalDensity.current
     var isDragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var barWidthPx by remember { mutableFloatStateOf(0f) }
 
-    val live = if (durationMs > 0) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    val total = durationMs.coerceAtLeast(0L)
+    // A position past the duration (a bad header, a speed change) would otherwise push the fill
+    // and the thumb to different places, so it is clamped once, here, for everything below.
+    val safePosition = if (total > 0L) positionMs.coerceIn(0L, total) else positionMs.coerceAtLeast(0L)
+
+    // The one value the whole bar reads: the green fill, the dot and both labels.
+    val fraction = when {
+        isDragging -> dragFraction
+        total > 0L -> (safePosition.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        else -> 0f
     }
-    val shown = if (isDragging) dragValue else live
+    val shownPosition = if (isDragging) (dragFraction * total).toLong() else safePosition
+
+    val thumbSize = 12.dp
+    val thumbPx = with(density) { thumbSize.toPx() }
+
+    fun fractionFor(x: Float): Float =
+        if (barWidthPx > 0f) (x / barWidthPx).coerceIn(0f, 1f) else 0f
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = shown,
-            onValueChange = {
-                isDragging = true
-                dragValue = it
-            },
-            onValueChangeFinished = {
-                isDragging = false
-                if (durationMs > 0) onSeek((dragValue * durationMs).toLong())
-            },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = palette.accent,
-                inactiveTrackColor = palette.trackInactive
-            ),
-            thumb = {
-                Box(
-                    modifier = Modifier
-                        .size(if (isDragging) 14.dp else 10.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
-            },
-            // Drawn by hand: Material's default track puts a dot at the end of the bar, which
-            // reads like a stray pixel on a black screen.
-            track = { sliderState ->
-                val fraction = sliderState.value.coerceIn(0f, 1f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(JYSize.progressHeight)
-                ) {
-                    val radius = CornerRadius(size.height / 2f, size.height / 2f)
-                    drawRoundRect(
-                        color = palette.trackInactive,
-                        size = size,
-                        cornerRadius = radius
-                    )
-                    drawRoundRect(
-                        color = palette.accent,
-                        size = Size(size.width * fraction, size.height),
-                        cornerRadius = radius
-                    )
-                }
-            },
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("seek_bar")
-        )
+                .height(26.dp)
+                .onSizeChanged { barWidthPx = it.width.toFloat() }
+                .pointerInput(total) {
+                    if (total <= 0L) return@pointerInput
+                    detectTapGestures { offset ->
+                        onSeek((fractionFor(offset.x) * total).toLong())
+                    }
+                }
+                .pointerInput(total) {
+                    if (total <= 0L) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            dragFraction = fractionFor(offset.x)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            onSeek((dragFraction * total).toLong())
+                        },
+                        onDragCancel = { isDragging = false },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            dragFraction = fractionFor(dragFraction * barWidthPx + amount)
+                        }
+                    )
+                }
+                .testTag("seek_bar"),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(JYSize.progressHeight)
+            ) {
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(color = palette.trackInactive, size = size, cornerRadius = radius)
+                drawRoundRect(
+                    color = palette.accent,
+                    size = Size(size.width * fraction, size.height),
+                    cornerRadius = radius
+                )
+            }
+            // The dot is placed from the same fraction and the same width as the fill, so it always
+            // sits on the end of the green line.
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset((barWidthPx * fraction - thumbPx / 2f).roundToInt(), 0) }
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = formatTime(if (isDragging) (dragValue * durationMs).toLong() else positionMs),
+                text = formatTime(shownPosition),
                 style = JYType.RowMeta,
                 color = palette.textSecondary
             )
             Text(
-                text = formatTime(durationMs),
+                text = "-" + formatTime((total - shownPosition).coerceAtLeast(0L)),
                 style = JYType.RowMeta,
                 color = palette.textSecondary
             )
@@ -905,7 +929,12 @@ private fun QuickAction(
 
 internal fun formatTime(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
 }
