@@ -32,6 +32,7 @@ import com.example.data.model.Song
 import com.example.ui.components.HomeHeader
 import com.example.ui.components.LyricsScreen
 import com.example.ui.components.MiniPlayer
+import com.example.ui.components.PlaybackHealthDialog
 import com.example.ui.components.NowPlayingSheet
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
@@ -488,6 +489,23 @@ class ScreenshotTest {
                         onOpenEqualizer = {}, onOpenQueue = {}
                     )
                 }
+            }
+        }
+    }
+
+    /** The background-playback screen in the state he would see it: not allowed yet, two stops. */
+    @Test
+    fun realAppPlaybackHealth() = shoot("real_app_playback_health") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                PlaybackHealthDialog(
+                    batteryExempt = false,
+                    notificationsAllowed = true,
+                    oemName = "Infinix",
+                    stopCount = 2,
+                    onRequestExemption = {},
+                    onDismiss = {}
+                )
             }
         }
     }
