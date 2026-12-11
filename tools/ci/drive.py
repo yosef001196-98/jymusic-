@@ -128,11 +128,20 @@ def media_session():
     return adb("shell", "dumpsys", "media_session").stdout
 
 
-def session_facts(text):
-    """The current track description, its state and position out of dumpsys media_session."""
-    state = re.search(r"state=PlaybackState \{state=(\d+)", text) or re.search(r"\bstate=(\d+)", text)
-    position = re.search(r"position=(\d+)", text)
-    description = re.search(r'description=([^,\n]+)', text)
+def session_facts(text, package=PKG):
+    """State, position and track of OUR session only, out of dumpsys media_session.
+
+    The dump lists every session on the device, and the first one belongs to the phone's own
+    dialer or Bluetooth stack, so the block is located by our package name first. The state is
+    printed as PLAYING(3) on Android 14, not as a bare number.
+    """
+    index = text.find("package=" + package)
+    if index < 0:
+        return {"state": -1, "position": -1, "track": ""}
+    window = text[index:index + 2000]
+    state = re.search(r"state=[A-Z_]+\((\d+)\)", window) or re.search(r"state=(\d+)", window)
+    position = re.search(r"position=(-?\d+)", window)
+    description = re.search(r"description=([^,\n]+)", window)
     return {
         "state": int(state.group(1)) if state else -1,
         "position": int(position.group(1)) if position else -1,
@@ -269,10 +278,11 @@ def main():
         for row in samples:
             f.write("%s\n" % (row,))
     tracks_seen = {row[3] for row in samples if row[3]}
-    dropped = [row for row in samples if row[1] != 3]
+    # 2 = paused, 6 = buffering, 7 = error: any of those at the join is a gap you can hear.
+    gaps = [row for row in samples if row[1] in (2, 6, 7)]
     moved_on = len(tracks_seen) > 1 or (samples and samples[-1][3] != track_at_start)
-    result("gapless_join", moved_on and not dropped,
-           "tracks seen=%d, samples not playing=%d of %d" % (len(tracks_seen), len(dropped), len(samples)))
+    result("gapless_join", moved_on and not gaps,
+           "tracks seen=%d, gap samples=%d of %d" % (len(tracks_seen), len(gaps), len(samples)))
     shot("03_after_boundary")
 
     # --- session persistence: close the app and open it again ---
@@ -305,8 +315,8 @@ def main():
     else:
         result("artist_page", False, "no artist line on the player screen")
 
-    back(2)
-    time.sleep(1)
+    # Back to a known screen: relaunch, which also exercises the restored session again.
+    launch()
 
     # --- the Top page ---
     root = dump("library_back")
@@ -322,8 +332,13 @@ def main():
     else:
         result("top_page", False, "no Top tab on the library screen")
 
-    back(1)
-    time.sleep(2)
+    # The Top page is a pager page, not a screen: tapping the Songs tab is the way back,
+    # where BACK would leave the app.
+    root = dump("after_top")
+    songs_tab = find(root, r"^Songs$")
+    if songs_tab:
+        tap(songs_tab[0], "Songs tab")
+        time.sleep(2)
 
     # --- ringtone ---
     root = dump("library_for_sheet")

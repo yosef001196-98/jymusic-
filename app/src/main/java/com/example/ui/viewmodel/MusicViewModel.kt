@@ -187,6 +187,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var lastSavedAt = 0L
             var lastSavedQueue: List<String> = emptyList()
+            var lastSavedIndex = -1
             playerManager.playerState.collect { state ->
                 val song = state.currentSong ?: return@collect
                 val now = System.currentTimeMillis()
@@ -195,8 +196,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     repository.saveLastPlayed(song.id, state.currentPositionMs)
                 }
                 val ids = state.queue.map { it.id }
-                if (ids.isNotEmpty() && ids != lastSavedQueue) {
+                // The position in the queue matters as much as the queue itself: without it the
+                // session comes back on the first track instead of the one he was hearing.
+                if (ids.isNotEmpty() && (ids != lastSavedQueue || state.queueIndex != lastSavedIndex)) {
                     lastSavedQueue = ids
+                    lastSavedIndex = state.queueIndex
                     repository.saveQueue(state.queue, state.queueIndex)
                 }
             }
