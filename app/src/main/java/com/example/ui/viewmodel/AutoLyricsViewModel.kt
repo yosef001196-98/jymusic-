@@ -166,8 +166,9 @@ class AutoLyricsViewModel(
         _state.update { it.copy(message = null, translationMessage = null) }
     }
 
-    fun showSearchFields() {
-        _state.update { it.copy(showSearch = true) }
+    /** Opens the name/artist fields, and closes them again on the second tap. */
+    fun toggleSearchFields() {
+        _state.update { it.copy(showSearch = !it.showSearch) }
     }
 
     fun updateSearchTitle(value: String) {
