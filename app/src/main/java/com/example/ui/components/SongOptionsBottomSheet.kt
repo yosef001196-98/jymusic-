@@ -85,7 +85,9 @@ fun SongOptionsBottomSheet(
     onEditTags: () -> Unit = {},
     onOpenAutoLyrics: (Song) -> Unit = {},
     onSleepTimer: () -> Unit = {},
-    onDeleteRequest: () -> Unit
+    onDeleteRequest: () -> Unit,
+    onSharePlaybackLog: () -> Unit = {},
+    lastStopReason: String? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -265,6 +267,29 @@ fun SongOptionsBottomSheet(
                     onDeleteRequest()
                 }
             )
+
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Diagnostics: the playback log answers "why did it stop", and the line under it
+            // shows the last stop reason without opening anything.
+            SheetActionItem(
+                icon = Icons.Default.Info,
+                title = "Share playback log",
+                onClick = {
+                    onDismiss()
+                    onSharePlaybackLog()
+                }
+            )
+            if (lastStopReason != null) {
+                Text(
+                    text = "Last stop: $lastStopReason",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 8.dp, top = 2.dp, bottom = 6.dp).testTag("last_stop_reason")
+                )
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
         }
