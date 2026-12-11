@@ -34,6 +34,7 @@ class UserPreferencesDataStore(private val context: Context) {
     private val KEY_PRESERVE_PITCH = booleanPreferencesKey("preserve_pitch")
     private val KEY_SHUFFLE = booleanPreferencesKey("shuffle")
     private val KEY_REPEAT = stringPreferencesKey("repeat_mode")
+    private val KEY_LIBRARY_SORT = stringPreferencesKey("library_sort")
     private val KEY_LAST_SONG = stringPreferencesKey("last_song_id")
     private val KEY_LAST_POSITION = longPreferencesKey("last_position_ms")
 
@@ -50,8 +51,13 @@ class UserPreferencesDataStore(private val context: Context) {
             playbackSpeed = prefs[KEY_SPEED] ?: 1.0f,
             preservePitch = prefs[KEY_PRESERVE_PITCH] ?: true,
             shuffle = prefs[KEY_SHUFFLE] ?: false,
-            repeatMode = prefs[KEY_REPEAT] ?: "OFF"
+            repeatMode = prefs[KEY_REPEAT] ?: "OFF",
+            librarySort = prefs[KEY_LIBRARY_SORT] ?: "A_Z"
         )
+    }
+
+    suspend fun setLibrarySort(sort: String) {
+        context.dataStore.edit { it[KEY_LIBRARY_SORT] = sort }
     }
 
     /** Where the last track stopped, so opening the app puts him back on it. */
