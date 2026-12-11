@@ -186,23 +186,21 @@ def main():
         indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
                       "--projection", "_id:title:size").stdout.strip()
     log("media store with sizes:\n%s" % indexed[:500])
-    if indexed.count("Row:") < len(paths):
-        # A cold boot makes the system scan the whole card, which is the one path that has
-        # never failed to index a pushed file.
-        log("the media database did not pick the files up; rebooting the device for a full scan")
-        adb("reboot")
-        time.sleep(10)
-        adb("wait-for-device")
-        for _ in range(90):
-            if adb("shell", "getprop", "sys.boot_completed").stdout.strip() == "1":
-                break
-            time.sleep(2)
-        time.sleep(15)
+    # The app only lists rows whose size is known, so a row that MediaProvider has inserted but
+    # not measured yet is invisible to it. Wait for that, then check the app's own filter.
+    for _ in range(20):
+        exact = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
+                    "--projection", "_id", "--where", "size>0").stdout
+        if exact.count("Row:") >= len(paths):
+            log("the app's own selection returns %d rows" % exact.count("Row:"))
+            break
+        for path in paths:
+            adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", path)
+        time.sleep(5)
         indexed = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-                      "--projection", "_id:title:size:duration:is_pending:is_music").stdout.strip()
-        with open(os.path.join(OUT, "mediastore_after_reboot.txt"), "w") as f:
-            f.write(indexed)
-        log("media store rows after reboot: %d" % indexed.count("Row:"))
+                      "--projection", "_id:title:size").stdout.strip()
+    with open(os.path.join(OUT, "mediastore_final.txt"), "w") as f:
+        f.write(indexed + "\n\n-- app selection (size>0) --\n" + exact)
 
     adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
