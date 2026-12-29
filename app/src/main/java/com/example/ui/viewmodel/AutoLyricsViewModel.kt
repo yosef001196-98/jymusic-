@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class AutoLyricsUiState(
@@ -55,6 +56,13 @@ class AutoLyricsViewModel(
     )
     val state: StateFlow<AutoLyricsUiState> = _state.asStateFlow()
 
+    // One job and one generation counter per kind of work. A slow answer for lyrics
+    // the user has already replaced must never land on the new lyrics, and tapping
+    // translate twice must not send (and pay for) the same request twice.
+    private var refreshJob: Job? = null
+    private var translateJob: Job? = null
+    private var generation = 0
+
     init {
         // A user who already typed lyrics does not need us to spend a network call.
         if (initialManualLyrics.isNullOrBlank()) {
@@ -69,17 +77,22 @@ class AutoLyricsViewModel(
         title: String? = null,
         artist: String? = null
     ) {
+        val myGeneration = ++generation
+        translateJob?.cancel()
+        refreshJob?.cancel()
         _state.update {
             it.copy(
                 loading = true,
+                translating = false,
                 message = null,
                 translation = null,
                 showTranslation = false,
                 translationMessage = null
             )
         }
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             val result = repository.load(song, title, artist, force)
+            if (myGeneration != generation) return@launch
             _state.update { current ->
                 current.copy(
                     loading = false,
@@ -108,6 +121,7 @@ class AutoLyricsViewModel(
     }
 
     fun translate() {
+        if (_state.value.translating) return
         val current = _state.value
         val lines = current.manualLyrics
             ?.lineSequence()
@@ -122,15 +136,17 @@ class AutoLyricsViewModel(
             return
         }
 
+        val myGeneration = generation
+        val autoAtStart = current.auto
+        val manualAtStart = current.manualLyrics
         _state.update { it.copy(translating = true, translationMessage = null) }
-        viewModelScope.launch {
-            val auto = _state.value.auto
-            val result = if (auto != null && _state.value.manualLyrics.isNullOrBlank()) {
-                repository.translate(song, auto, lines)
+        translateJob = viewModelScope.launch {
+            val result = if (autoAtStart != null && manualAtStart.isNullOrBlank()) {
+                repository.translate(song, autoAtStart, lines)
             } else {
-                // Lyrics the user typed are not cached: they can change at any moment.
                 repository.translatePlain(lines)
             }
+            if (myGeneration != generation) return@launch
             _state.update {
                 it.copy(
                     translating = false,
@@ -152,9 +168,12 @@ class AutoLyricsViewModel(
     }
 
     fun onManualLyricsSaved(text: String) {
+        generation++
+        translateJob?.cancel()
         _state.update {
             it.copy(
                 manualLyrics = text.takeIf { value -> value.isNotBlank() },
+                translating = false,
                 showTranslation = false,
                 translation = null,
                 translationMessage = null

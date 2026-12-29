@@ -85,9 +85,9 @@ object JYSpace {
 
 /** Corner radii. Square album art, soft cards, pills for chips. */
 object JYRadius {
-    val art = 16.dp
+    val art = 8.dp
     val card = 12.dp
-    val mini = 14.dp
+    val mini = 8.dp
     val sheet = 24.dp
     val pill = 999.dp
 }
@@ -98,10 +98,17 @@ object JYSize {
     val iconSmall = 20.dp
     val icon = 24.dp
     val iconLarge = 28.dp
-    val touch = 44.dp
-    val playButton = 72.dp
-    val playIcon = 32.dp
-    val miniArt = 44.dp
+    /** Minimum touch target everywhere, Spotify-style. */
+    val touch = 48.dp
+    val navIcon = 24.dp
+    val rowArt = 52.dp
+    val stepButton = 56.dp
+    val stepIcon = 34.dp
+    val modeIcon = 22.dp
+    val playButton = 64.dp
+    val playIcon = 30.dp
+    val miniArt = 48.dp
+    val miniPlayIcon = 28.dp
     val progressHeight = 4.dp
     val miniProgressHeight = 2.dp
 }

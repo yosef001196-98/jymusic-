@@ -184,15 +184,10 @@ fun PlaybackSpeedBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "Preserve Pitch (Tone)",
+                        text = "Preserve pitch",
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Maintains original vocals without chipmunk effect",
-                        color = TextSecondary,
-                        fontSize = 12.sp
                     )
                 }
 
@@ -230,11 +225,6 @@ fun PlaybackSpeedBottomSheet(
                         color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "About 2.5 seconds between tracks, no silence",
-                        color = TextSecondary,
-                        fontSize = 12.sp
                     )
                 }
 

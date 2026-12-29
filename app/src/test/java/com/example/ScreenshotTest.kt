@@ -43,7 +43,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.PlaybackHealthDialog
+import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.NowPlayingSheet
+import com.example.ui.components.QueueSheet
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
@@ -55,6 +57,7 @@ import com.example.ui.theme.LocalJyPalette
 import com.example.ui.theme.PitchBlack
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.viewmodel.AutoLyricsUiState
+import com.example.ui.viewmodel.DetailView
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -699,6 +702,150 @@ class ScreenshotTest {
                     onWrongSong = {}, onRetry = {},
                     onSearchAgain = {}, onSearchTitle = {}, onSearchArtist = {},
                     onSeek = null
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- icon/text fix shots
+
+    /** Home: header actions, tab chips, song rows with menu buttons, and the mini player. */
+    @Test
+    fun fixHome() = shoot("fix_home") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                Column(Modifier.fillMaxSize()) {
+                    HomeHeader(
+                        greeting = "Good evening",
+                        name = "Youssef",
+                        avatarPath = null,
+                        isScanning = false,
+                        isSearchVisible = false,
+                        onAvatarClick = {},
+                        onScanClick = {},
+                        onSearchClick = {},
+                        onEqualizerClick = {},
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("Songs", "Top", "Playlists", "Artists").forEachIndexed { i, label ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (i == 0) JYColor.Accent else JYColor.SurfaceHigh)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (i == 0) JYColor.OnAccent else JYColor.TextPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                    Column(Modifier.padding(horizontal = 8.dp)) {
+                        songs.forEachIndexed { i, song ->
+                            SongItemRow(
+                                song = song, isPlaying = i == 4, isCurrent = i == 4,
+                                isSelecting = false, isSelected = false,
+                                onClick = {}, onLongClick = {}, onMenuClick = {}
+                            )
+                        }
+                    }
+                }
+                MiniPlayer(
+                    playerState = PlayerState(
+                        currentSong = songs[4], isPlaying = true,
+                        currentPositionMs = 67000, durationMs = 200000,
+                        queue = songs, queueIndex = 4
+                    ),
+                    onExpand = {}, onTogglePlay = {}, onNext = {},
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .navigationBarsPadding().padding(bottom = 8.dp)
+                )
+            }
+        }
+    }
+
+    /** Playlist detail: back/delete, add/shuffle and the round play button. */
+    @Test
+    fun fixPlaylist() = shoot("fix_playlist") {
+        MyApplicationTheme {
+            DetailViewScreen(
+                detailView = DetailView.PlaylistView("Night Drive", songs, playlistId = 1L),
+                currentSongId = songs[4].id,
+                isPlaying = true,
+                isSelecting = false,
+                selectedSongIds = emptySet(),
+                onBack = {}, onPlayAll = {}, onSongClick = {},
+                onSongLongClick = {}, onSongMenuClick = {},
+                onDeletePlaylist = {}, onAddSongs = {}
+            )
+        }
+    }
+
+    /** Now Playing with shuffle and repeat on, so the active states show. */
+    @Test
+    fun fixNowPlaying() = shoot("fix_now_playing") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                NowPlayingSheet(
+                    isVisible = true,
+                    playerState = PlayerState(
+                        currentSong = songs[4], isPlaying = true,
+                        currentPositionMs = 67000, durationMs = 200000,
+                        queue = songs, queueIndex = 4,
+                        isShuffle = true,
+                        repeatMode = com.example.data.media.RepeatMode.ALL
+                    ),
+                    onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                    onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
+                    onToggleLike = {}, onAddToPlaylist = {}, onOpenSpeed = {},
+                    onOptionsClick = {}, onOpenLyrics = {}, onOpenSleepTimer = {},
+                    onOpenEqualizer = {}, onOpenQueue = {}
+                )
+            }
+        }
+    }
+
+    /** Queue sheet with upcoming entries and their move/remove buttons. */
+    @Test
+    fun fixQueue() = shoot("fix_queue") {
+        MyApplicationTheme {
+            Box(Modifier.fillMaxSize().background(JYColor.Background)) {
+                QueueSheet(
+                    queue = songs,
+                    currentIndex = 1,
+                    queueItemIds = songs.indices.map { (it + 1).toLong() },
+                    onDismiss = {}, onMove = { _, _ -> }, onRemove = {}
+                )
+            }
+        }
+    }
+
+    /** Profile/settings with the Groq key field, masked, and its actions. */
+    @Test
+    fun fixProfileGroq() {
+        val photo = writeTestPhoto("profile_photo_groq.png")
+        shoot("fix_profile_groq") {
+            MyApplicationTheme {
+                ProfileScreen(
+                    name = "Youssef",
+                    avatarPath = photo,
+                    onPickPhoto = {},
+                    onRemovePhoto = {},
+                    onSave = {},
+                    onClose = {},
+                    hasGroqKey = true,
+                    groqKeyMessage = "المفتاح شغال",
+                    groqKeyTesting = false,
+                    onSaveGroqKey = {},
+                    onClearGroqKey = {},
+                    onTestGroqKey = {}
                 )
             }
         }

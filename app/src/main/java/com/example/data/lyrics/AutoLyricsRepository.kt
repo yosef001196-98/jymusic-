@@ -3,6 +3,7 @@ package com.example.data.lyrics
 import android.content.Context
 import android.util.Log
 import com.example.data.local.AppDatabase
+import com.example.data.local.GroqKeyStore
 import com.example.data.local.AutoLyricsEntity
 import com.example.data.model.Song
 import kotlinx.coroutines.Dispatchers
@@ -41,11 +42,25 @@ class AutoLyricsRepository(context: Context) {
 
     // ------------------------------------------------------------------ settings
 
+    private val groqKeyStore = GroqKeyStore(appContext)
+    private val manualCache = ManualTranslationCache(appContext)
+
     /**
-     * The swappable translation piece. Today the app's Apps Script proxy, which holds
-     * the model key on the server side, so nothing secret lives in the APK.
+     * Translation goes straight to Groq with the key the user typed into settings.
+     * There is deliberately no shared proxy fallback: with no key, nothing is sent
+     * anywhere and the screen explains what to do.
      */
-    private fun translator(): LyricsTranslator = ProxyTranslator(http)
+    private fun translator(): GroqTranslator =
+        GroqTranslator(http) { groqKeyStore.readKey() }
+
+    fun hasGroqKey(): Boolean = groqKeyStore.hasKey()
+
+    fun saveGroqKey(key: String) = groqKeyStore.saveKey(key)
+
+    fun clearGroqKey() = groqKeyStore.clearKey()
+
+    /** One tiny Groq request so settings can say whether the saved key works. */
+    suspend fun testGroqKey(): TranslationResult = translator().testKey()
 
     // ------------------------------------------------------------------ lookup
 
@@ -134,7 +149,10 @@ class AutoLyricsRepository(context: Context) {
         if (lines.isEmpty()) return@withContext TranslationResult(emptyList(), false, "مفيش كلام أترجمه")
         val engine = translator()
 
-        val cached = readCachedTranslation(song.id, auto, engine, lines.size)
+        // The cache is tied to a hash of the exact lines, so lyrics that changed
+        // under the same song can never show a translation of the old text.
+        val cacheTag = engine.id + ":" + ManualTranslationCache.linesFingerprint(lines)
+        val cached = readCachedTranslation(song.id, auto, cacheTag, lines.size)
         if (cached != null) return@withContext TranslationResult(cached, true, null)
 
         val result = engine.translate(lines, TARGET_LANGUAGE)
@@ -143,7 +161,7 @@ class AutoLyricsRepository(context: Context) {
                 dao.saveTranslation(
                     songId = song.id,
                     lang = TARGET_LANGUAGE,
-                    by = engine.id,
+                    by = cacheTag,
                     json = JSONArray(result.lines).toString()
                 )
             }.onFailure { Log.w(TAG, "translation cache write failed: ${it.message}") }
@@ -151,21 +169,32 @@ class AutoLyricsRepository(context: Context) {
         result
     }
 
-    /** Translates lines that are not stored lyrics (text the user typed), with no cache. */
+    /**
+     * Translates lyrics the user typed. Cached by a hash of the exact text, so
+     * reopening the same lyrics costs no network; editing a word retranslates.
+     */
     suspend fun translatePlain(lines: List<String>): TranslationResult = withContext(Dispatchers.IO) {
         if (lines.isEmpty()) return@withContext TranslationResult(emptyList(), false, "مفيش كلام أترجمه")
-        translator().translate(lines, TARGET_LANGUAGE)
+        val engine = translator()
+        manualCache.get(engine.id, lines)?.let {
+            return@withContext TranslationResult(it, true, null)
+        }
+        val result = engine.translate(lines, TARGET_LANGUAGE)
+        if (result.ok && result.lines.size == lines.size) {
+            manualCache.put(engine.id, lines, result.lines)
+        }
+        result
     }
 
     private suspend fun readCachedTranslation(
         songId: String,
         auto: AutoLyrics,
-        engine: LyricsTranslator,
+        cacheTag: String,
         expected: Int
     ): List<String>? {
         val row = dao.get(songId) ?: return null
         if (row.translatedLang != TARGET_LANGUAGE) return null
-        if (row.translatedBy != engine.id) return null
+        if (row.translatedBy != cacheTag) return null
         val json = row.translatedLinesJson ?: return null
         return runCatching {
             val array = JSONArray(json)

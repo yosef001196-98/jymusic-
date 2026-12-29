@@ -107,7 +107,7 @@ fun MiniPlayer(
                     imageVector = if (playerState.isPlaying) JYIcons.Pause else JYIcons.Play,
                     contentDescription = if (playerState.isPlaying) "Pause" else "Play",
                     tint = palette.textPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(JYSize.miniPlayIcon)
                 )
             }
             Spacer(Modifier.width(JYSpace.s))
@@ -177,7 +177,7 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .size(JYSize.miniArt)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(palette.surfaceHighest),
                     contentAlignment = Alignment.Center
                 ) {
@@ -234,7 +234,7 @@ fun MiniPlayer(
                         imageVector = JYIcons.Next,
                         contentDescription = "Next track",
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -258,7 +258,7 @@ fun MiniPlayer(
                         imageVector = if (playerState.isPlaying) JYIcons.Pause else JYIcons.Play,
                         contentDescription = if (playerState.isPlaying) "Pause" else "Play",
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(JYSize.miniPlayIcon)
                     )
                 }
             }

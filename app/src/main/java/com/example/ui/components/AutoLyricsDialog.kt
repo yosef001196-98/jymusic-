@@ -379,13 +379,6 @@ private fun ManualBody(
         LrcParser.parsePlain(text).map { LyricLine(LyricLine.UNTIMED, it.text) }
     }
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = "دي الكلمات اللي كتبتها بإيدك — مش هتتغير لوحدها",
-            color = BrandGreen,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
         LyricsList(
             lines = lines,
             translation = translation,
@@ -568,15 +561,9 @@ private fun SourceRow(
     fromCache: Boolean
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "من $source — $trackName · $artistName" + if (fromCache) " (محفوظة)" else "",
-            color = TextTertiary,
-            fontSize = 11.sp,
-            maxLines = 1
-        )
         if (durationDiffSec > 2) {
             Text(
-                text = "المدة مختلفة $durationDiffSec ثانية عن الأغنية عندك، اتأكد إنها نفس الأغنية",
+                text = "المدة مختلفة $durationDiffSec ثانية — نفس الأغنية؟",
                 color = Color(0xFFFFB74D),
                 fontSize = 11.sp
             )

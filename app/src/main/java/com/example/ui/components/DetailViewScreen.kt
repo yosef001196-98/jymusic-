@@ -150,7 +150,7 @@ fun DetailViewScreen(
                         IconButton(
                             onClick = onBack,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.5f))
                                 .testTag("detail_back_button")
@@ -159,7 +159,7 @@ fun DetailViewScreen(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
                                 tint = TextPrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
 
@@ -167,7 +167,7 @@ fun DetailViewScreen(
                             IconButton(
                                 onClick = { onDeletePlaylist(playlistId) },
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.5f))
                                     .testTag("delete_playlist_button")
@@ -176,7 +176,7 @@ fun DetailViewScreen(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = "Delete Playlist",
                                     tint = ErrorRed,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -241,7 +241,7 @@ fun DetailViewScreen(
                     // Subtitle / Creator row
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (isPlaylist) "Playlist • JY Music" else "Collection • JY Music",
+                            text = if (isPlaylist) "Playlist" else "",
                             color = TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -264,7 +264,7 @@ fun DetailViewScreen(
                             IconButton(
                                 onClick = onAddSongs,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(SurfaceDark2)
                                     .testTag("playlist_add_songs_btn")
@@ -286,7 +286,7 @@ fun DetailViewScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(SurfaceDark2)
                                 .testTag("playlist_shuffle_btn")
@@ -295,7 +295,7 @@ fun DetailViewScreen(
                                 imageVector = Icons.Default.Shuffle,
                                 contentDescription = "Shuffle",
                                 tint = TextSecondary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
 
@@ -320,7 +320,7 @@ fun DetailViewScreen(
                                         imageVector = if (isPlaying && songs.any { it.id == currentSongId }) Icons.Default.Pause else Icons.Default.PlayArrow,
                                         contentDescription = "Play All",
                                         tint = PitchBlack,
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
                             }
@@ -341,16 +341,10 @@ fun DetailViewScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "This playlist is empty",
+                            text = "Empty",
                             color = TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Add songs to your playlist from your library",
-                            color = TextSecondary,
-                            fontSize = 13.sp
                         )
                         if (onAddSongs != null) {
                             Spacer(modifier = Modifier.height(20.dp))
@@ -366,7 +360,7 @@ fun DetailViewScreen(
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
