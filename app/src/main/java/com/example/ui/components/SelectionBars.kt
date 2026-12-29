@@ -85,9 +85,9 @@ fun SelectionTopBar(
                 imageVector = if (allSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = null,
                 tint = BrandGreen,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(24.dp)
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Select all", color = BrandGreen, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
@@ -129,13 +129,13 @@ fun SelectionActionBar(
 private fun BarAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color = BrandGreen) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 4.dp)
+            .size(48.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = TextSecondary, fontSize = 11.sp)
+        // Icon only; the label stays as the accessibility description.
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(24.dp))
     }
 }

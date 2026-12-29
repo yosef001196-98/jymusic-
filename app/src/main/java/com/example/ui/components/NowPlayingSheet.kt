@@ -390,7 +390,7 @@ private fun TopBar(
                 imageVector = JYIcons.ChevronDown,
                 contentDescription = "Collapse",
                 tint = palette.textPrimary,
-                modifier = Modifier.size(26.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
 
@@ -398,11 +398,6 @@ private fun TopBar(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "PLAYING FROM LIBRARY",
-                style = JYType.Overline,
-                color = palette.textSecondary
-            )
             Text(
                 text = album.ifBlank { "JY Music" },
                 fontSize = 13.sp,
@@ -448,7 +443,7 @@ private fun TopBar(
                         imageVector = JYIcons.More,
                         contentDescription = "More options",
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -625,7 +620,7 @@ private fun TitleRow(
                 contentDescription = if (song.isLiked) "Remove from liked" else "Add to liked",
                 tint = if (song.isLiked) palette.accent else palette.textPrimary,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(28.dp)
                     .scale(heartScale)
             )
         }
@@ -871,14 +866,14 @@ private fun StepButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(52.dp)
+            .size(JYSize.stepButton)
             .testTag(testTag)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = palette.textPrimary,
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(JYSize.stepIcon)
         )
     }
 }
@@ -996,25 +991,29 @@ private fun QuickAction(
     val palette = LocalJyPalette.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
+            .size(width = 56.dp, height = 52.dp)
             .clip(RoundedCornerShape(JYRadius.card))
             .clickable(onClick = onClick)
-            .padding(horizontal = JYSpace.s, vertical = JYSpace.xs)
             .testTag(testTag)
     ) {
+        // Icon only, Spotify-style; the label remains the accessibility description.
+        // A changed speed still shows its value, because the number is the state.
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = if (highlighted) palette.accent else palette.textSecondary,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = label,
-            style = JYType.Caption,
-            color = if (highlighted) palette.accent else palette.textTertiary,
-            maxLines = 1
-        )
+        if (highlighted && label.any { it.isDigit() }) {
+            Text(
+                text = label,
+                style = JYType.Caption,
+                color = palette.accent,
+                maxLines = 1
+            )
+        }
     }
 }
 

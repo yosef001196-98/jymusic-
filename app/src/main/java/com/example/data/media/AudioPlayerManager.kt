@@ -32,6 +32,8 @@ data class PlayerState(
     val sleepTimerMinutesRemaining: Int? = null,
     val equalizerSettings: EqualizerSettings = EqualizerSettings(),
     val queue: List<Song> = emptyList(),
+    /** Identity of each queue entry, parallel to [queue]; a song can appear twice. */
+    val queueItemIds: List<Long> = emptyList(),
     val queueIndex: Int = -1
 )
 

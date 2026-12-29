@@ -89,7 +89,7 @@ fun SongItemRow(
                     onLongClick()
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(start = 8.dp, end = 0.dp, top = 6.dp, bottom = 6.dp)
             .testTag("song_item_${song.id}")
     ) {
         if (isSelecting) {
@@ -104,8 +104,8 @@ fun SongItemRow(
         // Thumbnail Art
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(52.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(palette.surfaceHighest),
             contentAlignment = Alignment.Center
         ) {
@@ -114,7 +114,7 @@ fun SongItemRow(
                     model = song.albumArtUri,
                     contentDescription = song.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier.size(52.dp)
                 )
             } else {
                 Icon(
@@ -142,14 +142,14 @@ fun SongItemRow(
                         imageVector = Icons.Default.Favorite,
                         contentDescription = "Liked",
                         tint = palette.accent,
-                        modifier = Modifier.padding(end = 6.dp).size(13.dp)
+                        modifier = Modifier.padding(end = 6.dp).size(14.dp)
                     )
                 }
                 Text(
                     text = song.title,
                     color = if (isCurrent) palette.accent else palette.textPrimary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -162,6 +162,20 @@ fun SongItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        if (!isSelecting) {
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "More options for ${song.title}",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }

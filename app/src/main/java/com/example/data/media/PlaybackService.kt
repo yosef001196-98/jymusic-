@@ -69,8 +69,10 @@ class PlaybackService : MediaSessionService() {
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
 
-    private var originalQueue: List<Song> = emptyList()
-    private var activeQueue: List<Song> = emptyList()
+    // Two orders over the same entries (playing order + unshuffled order), each entry
+    // with its own id so a song queued twice stays two entries. See QueueEngine.
+    private val queueEngine = QueueEngine()
+    private val activeQueue: List<Song> get() = queueEngine.activeSongs
     private var consecutiveErrors = 0
 
     // Crossfade: the last seconds of a track fade down, and the next one fades back up from the
@@ -185,6 +187,7 @@ class PlaybackService : MediaSessionService() {
             // ends by itself or the user presses next on a headset or the lock screen.
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = player.currentMediaItemIndex
+                queueEngine.setCurrentIndex(index)
                 val song = activeQueue.getOrNull(index) ?: return
                 _playerState.value = _playerState.value.copy(
                     currentSong = song,
@@ -255,58 +258,47 @@ class PlaybackService : MediaSessionService() {
         })
     }
 
-    private fun Song.toMediaItem(): MediaItem = MediaItem.Builder()
-        .setUri(uriString)
-        .setMediaId(id)
+    private fun QueueItem.toMediaItem(): MediaItem = MediaItem.Builder()
+        .setUri(song.uriString)
+        // The queue-entry id, not the song id: the same song can be queued twice and
+        // ExoPlayer must still tell the two entries apart.
+        .setMediaId("queue_$queueItemId")
         .setMediaMetadata(
             androidx.media3.common.MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .setAlbumTitle(album)
-                .setArtworkUri(albumArtUri?.let { android.net.Uri.parse(it) })
+                .setTitle(song.title)
+                .setArtist(song.artist)
+                .setAlbumTitle(song.album)
+                .setArtworkUri(song.albumArtUri?.let { android.net.Uri.parse(it) })
                 .build()
         )
         .build()
 
     fun playSong(song: Song, playlist: List<Song>? = null) {
-        if (playlist != null && playlist.isNotEmpty()) {
-            originalQueue = playlist
-            activeQueue = if (_playerState.value.isShuffle) {
-                listOf(song) + playlist.filter { it.id != song.id }.shuffled()
-            } else {
-                playlist
-            }
-        } else if (activeQueue.none { it.id == song.id }) {
-            originalQueue = listOf(song)
-            activeQueue = listOf(song)
-        }
-
-        val index = activeQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-        loadQueue(activeQueue, index)
+        queueEngine.playSong(song, playlist, _playerState.value.isShuffle)
+        loadActiveQueue(play = true)
     }
 
-    private fun loadQueue(
-        queue: List<Song>,
-        startIndex: Int,
-        play: Boolean = true,
-        startPositionMs: Long = 0L
-    ) {
-        if (queue.isEmpty()) return
-        activeQueue = queue
-        val safeIndex = startIndex.coerceIn(0, queue.size - 1)
+    /** Loads the engine's playing order into ExoPlayer at its current entry. */
+    private fun loadActiveQueue(play: Boolean, startPositionMs: Long = 0L) {
+        val items = queueEngine.activeItems
+        if (items.isEmpty()) return
+        val safeIndex = queueEngine.currentIndex.coerceIn(0, items.lastIndex)
         consecutiveErrors = 0
-
         _playerState.value = _playerState.value.copy(
-            currentSong = queue[safeIndex],
-            queue = queue,
+            currentSong = items[safeIndex].song,
+            queue = items.map { it.song },
+            queueItemIds = items.map { it.queueItemId },
             queueIndex = safeIndex,
             isBuffering = true,
-            currentPositionMs = 0L,
-            durationMs = queue[safeIndex].durationMs
+            currentPositionMs = startPositionMs.coerceAtLeast(0L),
+            durationMs = items[safeIndex].song.durationMs
         )
-
         try {
-            player.setMediaItems(queue.map { it.toMediaItem() }, safeIndex, startPositionMs.coerceAtLeast(0L))
+            player.setMediaItems(
+                items.map { it.toMediaItem() },
+                safeIndex,
+                startPositionMs.coerceAtLeast(0L)
+            )
             player.prepare()
             applyRepeatMode(_playerState.value.repeatMode)
             applyPlaybackSpeedSettings(_playerState.value.speedSettings)
@@ -318,20 +310,23 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Publishes the engine's playing order after an edit that ExoPlayer already took. */
+    private fun publishQueue() {
+        val items = queueEngine.activeItems
+        _playerState.value = _playerState.value.copy(
+            queue = items.map { it.song },
+            queueItemIds = items.map { it.queueItemId },
+            queueIndex = queueEngine.currentIndex
+        )
+    }
+
     /**
      * Loads a track at a position without starting it, so reopening the app puts the last
      * song back on the bar exactly where it stopped, paused.
      */
     fun prepareSong(song: Song, playlist: List<Song>? = null, startPositionMs: Long = 0L) {
-        if (playlist != null && playlist.isNotEmpty()) {
-            originalQueue = playlist
-            activeQueue = playlist
-        } else if (activeQueue.none { it.id == song.id }) {
-            originalQueue = listOf(song)
-            activeQueue = listOf(song)
-        }
-        val index = activeQueue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-        loadQueue(activeQueue, index, play = false, startPositionMs = startPositionMs)
+        queueEngine.playSong(song, playlist, shuffle = false)
+        loadActiveQueue(play = false, startPositionMs = startPositionMs)
     }
 
     fun togglePlayPause() {
@@ -341,9 +336,8 @@ class PlaybackService : MediaSessionService() {
     /** Puts a whole saved queue back, paused, at the track and position it stopped at. */
     fun prepareQueue(queue: List<Song>, index: Int, startPositionMs: Long = 0L) {
         if (queue.isEmpty()) return
-        originalQueue = queue
-        activeQueue = queue
-        loadQueue(queue, index.coerceIn(0, queue.lastIndex), play = false, startPositionMs = startPositionMs)
+        queueEngine.restore(queue, index)
+        loadActiveQueue(play = false, startPositionMs = startPositionMs)
     }
 
     fun seekTo(positionMs: Long) {
@@ -379,32 +373,23 @@ class PlaybackService : MediaSessionService() {
 
     fun toggleShuffle() {
         val newShuffle = !_playerState.value.isShuffle
-        val current = _playerState.value.currentSong
-        val source = if (originalQueue.isNotEmpty()) originalQueue else activeQueue
-        val newQueue = if (newShuffle) {
-            if (current != null) listOf(current) + source.filter { it.id != current.id }.shuffled()
-            else source.shuffled()
-        } else {
-            source
-        }
-        if (newQueue.isEmpty()) {
+        if (queueEngine.isEmpty) {
             _playerState.value = _playerState.value.copy(isShuffle = newShuffle)
             return
         }
-        // Match by id, not by whole-object equality (a lyrics edit changes equals()).
-        val newIndex = current?.let { c -> newQueue.indexOfFirst { it.id == c.id } } ?: 0
-        val safeIndex = newIndex.coerceAtLeast(0)
         val position = player.currentPosition
         val wasPlaying = player.playWhenReady
-
-        activeQueue = newQueue
-        _playerState.value = _playerState.value.copy(
-            isShuffle = newShuffle,
-            queue = newQueue,
-            queueIndex = safeIndex
-        )
+        // The engine keeps the playing entry current by its own id, so a song queued
+        // twice does not collapse into one entry or jump to the other copy.
+        queueEngine.setShuffle(newShuffle)
+        _playerState.value = _playerState.value.copy(isShuffle = newShuffle)
+        publishQueue()
         try {
-            player.setMediaItems(newQueue.map { it.toMediaItem() }, safeIndex, position)
+            player.setMediaItems(
+                queueEngine.activeItems.map { it.toMediaItem() },
+                queueEngine.currentIndex.coerceAtLeast(0),
+                position
+            )
             player.prepare()
             player.playWhenReady = wasPlaying
         } catch (e: Exception) {
@@ -438,6 +423,8 @@ class PlaybackService : MediaSessionService() {
         preservePitch: Boolean,
         equalizer: EqualizerSettings
     ) {
+        // Keep the engine's flag in step; the restored queue order itself is untouched.
+        if (queueEngine.shuffle != shuffle && queueEngine.isEmpty) queueEngine.setShuffle(shuffle)
         _playerState.value = _playerState.value.copy(
             isShuffle = shuffle,
             repeatMode = repeat,
@@ -578,66 +565,60 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun addToQueue(song: Song) {
-        originalQueue = originalQueue + song
-        activeQueue = activeQueue + song
-        if (player.mediaItemCount == 0) {
-            loadQueue(activeQueue, 0)
+        val wasEmpty = player.mediaItemCount == 0
+        val item = queueEngine.addToQueue(song)
+        if (wasEmpty) {
+            loadActiveQueue(play = true)
         } else {
-            player.addMediaItem(song.toMediaItem())
-            _playerState.value = _playerState.value.copy(queue = activeQueue)
+            player.addMediaItem(item.toMediaItem())
+            publishQueue()
         }
     }
 
     fun playNextInQueue(song: Song) {
-        val currentIdx = player.currentMediaItemIndex.coerceAtLeast(0)
-        val insertIdx = (currentIdx + 1).coerceAtMost(activeQueue.size)
-        val updated = activeQueue.toMutableList().apply { add(insertIdx, song) }
-        activeQueue = updated
-        if (player.mediaItemCount == 0) {
-            loadQueue(activeQueue, 0)
+        val wasEmpty = player.mediaItemCount == 0
+        val (item, insertIndex) = queueEngine.playNext(song)
+        if (wasEmpty) {
+            loadActiveQueue(play = true)
         } else {
-            player.addMediaItem(insertIdx, song.toMediaItem())
-            _playerState.value = _playerState.value.copy(queue = updated)
+            player.addMediaItem(insertIndex, item.toMediaItem())
+            publishQueue()
         }
     }
 
-    /** Removes an upcoming song. The song that is playing now cannot be removed here. */
+    /** Removes an upcoming entry. The song that is playing now cannot be removed here. */
     fun removeFromQueue(index: Int) {
-        if (index !in activeQueue.indices) return
-        if (index <= player.currentMediaItemIndex) return
-        val updated = activeQueue.toMutableList().apply { removeAt(index) }
-        activeQueue = updated
-        if (!_playerState.value.isShuffle) originalQueue = updated
+        if (queueEngine.removeAt(index) == null) return
         try {
             player.removeMediaItem(index)
         } catch (e: Exception) {
             Log.w("PlaybackService", "Error removing queue item", e)
         }
-        _playerState.value = _playerState.value.copy(queue = updated, queueIndex = player.currentMediaItemIndex)
+        publishQueue()
     }
 
-    /** Moves an upcoming song to another upcoming position. */
+    /** Moves an upcoming entry to another upcoming position. */
     fun moveInQueue(from: Int, to: Int) {
-        val current = player.currentMediaItemIndex
-        if (from !in activeQueue.indices || to !in activeQueue.indices || from == to) return
-        if (from <= current || to <= current) return
-        val updated = activeQueue.toMutableList()
-        val item = updated.removeAt(from)
-        updated.add(to, item)
-        activeQueue = updated
-        if (!_playerState.value.isShuffle) originalQueue = updated
+        if (!queueEngine.move(from, to)) return
         try {
             player.moveMediaItem(from, to)
         } catch (e: Exception) {
             Log.w("PlaybackService", "Error moving queue item", e)
         }
-        _playerState.value = _playerState.value.copy(queue = updated, queueIndex = player.currentMediaItemIndex)
+        publishQueue()
     }
 
-    /** Drops a song (for example a deleted file) from the upcoming part of the queue. */
+    /** Drops every upcoming copy of a song (for example a deleted file). */
     fun removeSongFromQueue(songId: String) {
-        val idx = activeQueue.indexOfFirst { it.id == songId }
-        if (idx >= 0) removeFromQueue(idx)
+        val indexes = queueEngine.removeUpcomingSong(songId)
+        if (indexes.isEmpty()) return
+        try {
+            // Descending, so each removal leaves the earlier indexes untouched.
+            indexes.forEach { player.removeMediaItem(it) }
+        } catch (e: Exception) {
+            Log.w("PlaybackService", "Error removing queue song", e)
+        }
+        publishQueue()
     }
 
     fun setSleepTimer(minutes: Int) {

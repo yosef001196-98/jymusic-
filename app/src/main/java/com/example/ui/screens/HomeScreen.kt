@@ -94,7 +94,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
-import com.example.BuildConfig
 import com.example.data.model.Song
 import androidx.compose.ui.text.style.TextAlign
 import com.example.ui.theme.TextTertiary
@@ -263,19 +262,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
         }
     }
 
-    // One-time hint so the long-press actions are discoverable, then never again.
-    val hintPrefs = remember {
-        appContext.getSharedPreferences("jym_hints", android.content.Context.MODE_PRIVATE)
-    }
-    var showLongPressHint by remember {
-        mutableStateOf(!hintPrefs.getBoolean("longpress_seen", false))
-    }
-    LaunchedEffect(isSelecting) {
-        if (isSelecting && showLongPressHint) {
-            hintPrefs.edit().putBoolean("longpress_seen", true).apply()
-            showLongPressHint = false
-        }
-    }
     // One short tick per action: enough to feel the mode change, never a delay.
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hapticTick = {
@@ -455,7 +441,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { viewModel.onSearchQueryChanged(it) },
-                            placeholder = { Text("Search songs, artists, albums...", color = TextSecondary) },
+                            placeholder = { Text("Search", color = TextSecondary) },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
                                     IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
@@ -499,7 +485,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                             viewModel.setSelectedTab(tab)
                                             scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
                                         .testTag("tab_${tab.name.lowercase()}"),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -507,7 +493,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                         text = tab.title,
                                         color = if (isSelected) PitchBlack else TextPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
+                                        fontSize = 14.sp
                                     )
                                 }
                             }
@@ -563,7 +549,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
                     ) {
                         item {
                             Text(
-                                text = "Search Results (${filteredSongs.size})",
+                                text = "${filteredSongs.size}",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary,
@@ -650,16 +636,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                         }
                                     }
 
-                                    if (showLongPressHint && allSongs.isNotEmpty()) {
-                                        item {
-                                            Text(
-                                                text = "Long-press a song to like, share, hide or edit it",
-                                                color = TextSecondary,
-                                                fontSize = 11.sp,
-                                                modifier = Modifier.padding(bottom = 6.dp)
-                                            )
-                                        }
-                                    }
 
                                     // Hiding a song is reversible: say how many are hidden and
                                     // give the way back instead of leaving them stranded.
@@ -707,16 +683,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                         )
                                     }
 
-                                    // The only place a build can be told apart: version name and code.
-                                    item {
-                                        Text(
-                                            text = "JY Music ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                            color = TextTertiary,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
                                 }
                             }
 
@@ -734,18 +700,13 @@ fun HomeScreen(viewModel: MusicViewModel) {
                                                 fontWeight = FontWeight.Bold,
                                                 color = TextPrimary
                                             )
-                                            Text(
-                                                text = if (topPlayed.loaded) "Counted on this phone, no network" else "Counting...",
-                                                color = TextSecondary,
-                                                fontSize = 12.sp
-                                            )
                                         }
                                     }
 
                                     if (topPlayed.songs.isEmpty()) {
                                         item {
                                             Text(
-                                                text = "لسه مفيش أغاني متسمّعة في آخر 30 يوم. شغّل حاجة وهتظهر هنا.",
+                                                text = "لسه مفيش حاجة هنا",
                                                 color = TextSecondary,
                                                 fontSize = 13.sp,
                                                 modifier = Modifier.padding(top = 8.dp)
@@ -1109,6 +1070,7 @@ fun HomeScreen(viewModel: MusicViewModel) {
             com.example.ui.components.QueueSheet(
                 queue = playerState.queue,
                 currentIndex = playerState.queueIndex,
+                queueItemIds = playerState.queueItemIds,
                 onDismiss = { viewModel.showQueueSheet.value = false },
                 onMove = { from, to -> viewModel.moveInQueue(from, to) },
                 onRemove = { viewModel.removeFromQueue(it) }
@@ -1244,7 +1206,13 @@ fun HomeScreen(viewModel: MusicViewModel) {
                 },
                 onRemovePhoto = { viewModel.clearProfilePhoto() },
                 onSave = { newName -> viewModel.updateProfile(newName, null) },
-                onClose = { showProfile = false }
+                onClose = { showProfile = false },
+                hasGroqKey = viewModel.hasGroqKey.collectAsState().value,
+                groqKeyMessage = viewModel.groqKeyMessage.collectAsState().value,
+                groqKeyTesting = viewModel.groqKeyTesting.collectAsState().value,
+                onSaveGroqKey = { viewModel.saveGroqKey(it) },
+                onClearGroqKey = { viewModel.clearGroqKey() },
+                onTestGroqKey = { viewModel.testGroqKey() }
             )
         }
 
@@ -1522,7 +1490,7 @@ private fun EmptyLibraryState(isScanning: Boolean, onScan: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = if (isScanning) "Scanning your library" else "Your library is empty",
+            text = if (isScanning) "Scanning…" else "Empty",
             color = TextPrimary,
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp

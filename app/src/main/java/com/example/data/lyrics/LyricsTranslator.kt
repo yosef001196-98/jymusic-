@@ -4,7 +4,7 @@ package com.example.data.lyrics
  * The one place where lyrics are translated.
  *
  * Everything else in the app talks to this interface only, so the translation
- * engine can be swapped (the Apps Script proxy today, an on-device model tomorrow)
+ * engine can be swapped (Groq with the user's own key today, an on-device model tomorrow)
  * without touching the screen or the repository.
  */
 interface LyricsTranslator {

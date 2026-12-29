@@ -52,7 +52,7 @@ fun HomeHeader(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
         ) {
-            ProfileAvatar(path = avatarPath, size = 38.dp, onClick = onAvatarClick)
+            ProfileAvatar(path = avatarPath, size = 40.dp, onClick = onAvatarClick)
             Spacer(Modifier.width(10.dp))
             if (name.isBlank()) {
                 Text(
@@ -90,9 +90,9 @@ fun HomeHeader(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            IconButton(onClick = onScanClick, modifier = Modifier.size(40.dp).testTag("top_scan_btn")) {
+            IconButton(onClick = onScanClick, modifier = Modifier.size(48.dp).testTag("top_scan_btn")) {
                 if (isScanning) {
                     CircularProgressIndicator(
                         color = JYColor.Accent,
@@ -104,19 +104,19 @@ fun HomeHeader(
                         imageVector = Icons.Default.Sync,
                         contentDescription = "Scan Media",
                         tint = JYColor.TextPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
-            IconButton(onClick = onSearchClick, modifier = Modifier.size(40.dp).testTag("top_search_btn")) {
+            IconButton(onClick = onSearchClick, modifier = Modifier.size(48.dp).testTag("top_search_btn")) {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Search",
                     tint = if (isSearchVisible) JYColor.Accent else JYColor.TextPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
-            IconButton(onClick = onEqualizerClick, modifier = Modifier.size(40.dp).testTag("top_equalizer_btn")) {
+            IconButton(onClick = onEqualizerClick, modifier = Modifier.size(48.dp).testTag("top_equalizer_btn")) {
                 Icon(
                     imageVector = Icons.Default.GraphicEq,
                     contentDescription = "Equalizer",

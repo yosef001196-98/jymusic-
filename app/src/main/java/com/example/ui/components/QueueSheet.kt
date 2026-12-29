@@ -43,6 +43,7 @@ import com.example.ui.theme.TextSecondary
 fun QueueSheet(
     queue: List<Song>,
     currentIndex: Int,
+    queueItemIds: List<Long> = emptyList(),
     onDismiss: () -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
     onRemove: (index: Int) -> Unit
@@ -64,7 +65,7 @@ fun QueueSheet(
                 .testTag("queue_sheet")
         ) {
             Text(
-                text = "Playing now",
+                text = "Now",
                 color = TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -97,7 +98,7 @@ fun QueueSheet(
             )
             if (firstUpcoming >= queue.size) {
                 Text(
-                    text = "Nothing queued after this song.",
+                    text = "—",
                     color = TextSecondary,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(vertical = 16.dp)
@@ -136,22 +137,22 @@ fun QueueSheet(
                             IconButton(
                                 onClick = { onMove(index, index - 1) },
                                 enabled = index > firstUpcoming,
-                                modifier = Modifier.size(40.dp).testTag("queue_up_$index")
+                                modifier = Modifier.size(48.dp).testTag("queue_up_$index")
                             ) {
-                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up", tint = TextSecondary)
+                                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up", tint = TextSecondary, modifier = Modifier.size(24.dp))
                             }
                             IconButton(
                                 onClick = { onMove(index, index + 1) },
                                 enabled = index < queue.size - 1,
-                                modifier = Modifier.size(40.dp).testTag("queue_down_$index")
+                                modifier = Modifier.size(48.dp).testTag("queue_down_$index")
                             ) {
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down", tint = TextSecondary)
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down", tint = TextSecondary, modifier = Modifier.size(24.dp))
                             }
                             IconButton(
                                 onClick = { onRemove(index) },
-                                modifier = Modifier.size(40.dp).testTag("queue_remove_$index")
+                                modifier = Modifier.size(48.dp).testTag("queue_remove_$index")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove from queue", tint = TextSecondary)
+                                Icon(Icons.Default.Close, contentDescription = "Remove from queue", tint = TextSecondary, modifier = Modifier.size(22.dp))
                             }
                         }
                     }

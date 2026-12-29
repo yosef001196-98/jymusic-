@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.PlaylistEntity
+import com.example.data.lyrics.AutoLyricsRepository
 import com.example.data.media.AudioPlayerManager
 import com.example.data.media.PlayerState
 import com.example.data.model.EqualizerSettings
@@ -124,6 +125,53 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+
+    // Groq translation key: the user types their own in profile/settings. Only
+    // whether one exists is exposed to the UI; the key itself never leaves storage.
+    private val autoLyricsRepository by lazy { AutoLyricsRepository(application) }
+    private val _hasGroqKey = MutableStateFlow(
+        runCatching { autoLyricsRepository.hasGroqKey() }.getOrDefault(false)
+    )
+    val hasGroqKey: StateFlow<Boolean> = _hasGroqKey.asStateFlow()
+    private val _groqKeyMessage = MutableStateFlow<String?>(null)
+    val groqKeyMessage: StateFlow<String?> = _groqKeyMessage.asStateFlow()
+    private val _groqKeyTesting = MutableStateFlow(false)
+    val groqKeyTesting: StateFlow<Boolean> = _groqKeyTesting.asStateFlow()
+
+    fun saveGroqKey(key: String) {
+        if (key.isBlank()) {
+            _groqKeyMessage.value = "اكتب المفتاح الأول"
+            return
+        }
+        runCatching { autoLyricsRepository.saveGroqKey(key) }
+            .onSuccess {
+                _hasGroqKey.value = true
+                _groqKeyMessage.value = "اتحفظ على الموبايل"
+            }
+            .onFailure { _groqKeyMessage.value = "معرفتش أحفظ المفتاح" }
+    }
+
+    fun clearGroqKey() {
+        runCatching { autoLyricsRepository.clearGroqKey() }
+        _hasGroqKey.value = false
+        _groqKeyMessage.value = "اتمسح"
+    }
+
+    fun testGroqKey() {
+        if (_groqKeyTesting.value) return
+        if (!_hasGroqKey.value) {
+            _groqKeyMessage.value = "حط المفتاح واحفظه الأول"
+            return
+        }
+        _groqKeyTesting.value = true
+        _groqKeyMessage.value = null
+        viewModelScope.launch {
+            val result = runCatching { autoLyricsRepository.testGroqKey() }.getOrNull()
+            _groqKeyTesting.value = false
+            _groqKeyMessage.value =
+                if (result?.ok == true) "المفتاح شغال" else result?.message ?: "الاختبار فشل"
+        }
+    }
 
     val customPlaylists: StateFlow<List<PlaylistEntity>> = repository.customPlaylists
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())

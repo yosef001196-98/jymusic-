@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.ProfileAvatar
@@ -49,7 +52,13 @@ fun ProfileScreen(
     onPickPhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onSave: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    hasGroqKey: Boolean = false,
+    groqKeyMessage: String? = null,
+    groqKeyTesting: Boolean = false,
+    onSaveGroqKey: (String) -> Unit = {},
+    onClearGroqKey: () -> Unit = {},
+    onTestGroqKey: () -> Unit = {}
 ) {
     var editedName by remember(name) { mutableStateOf(name) }
 
@@ -73,7 +82,11 @@ fun ProfileScreen(
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(20.dp))
@@ -138,12 +151,107 @@ fun ProfileScreen(
                 Text("Save", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
 
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Kept on this phone only. No account, nothing uploaded.",
-                color = JYColor.TextTertiary,
-                fontSize = 12.sp
+            Spacer(Modifier.height(28.dp))
+            GroqKeySection(
+                hasKey = hasGroqKey,
+                message = groqKeyMessage,
+                testing = groqKeyTesting,
+                onSave = onSaveGroqKey,
+                onClear = onClearGroqKey,
+                onTest = onTestGroqKey
             )
+        }
+    }
+}
+
+/**
+ * The user's own Groq key for lyric translation. The field is masked, the saved key
+ * is never shown back, and the only words here are the ones needed to act.
+ */
+@Composable
+private fun GroqKeySection(
+    hasKey: Boolean,
+    message: String?,
+    testing: Boolean,
+    onSave: (String) -> Unit,
+    onClear: () -> Unit,
+    onTest: () -> Unit
+) {
+    var editedKey by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Groq API key",
+            color = JYColor.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = editedKey,
+            onValueChange = { editedKey = it },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            placeholder = {
+                Text(
+                    if (hasKey) "••••••••" else "gsk_…",
+                    color = JYColor.TextTertiary
+                )
+            },
+            modifier = Modifier.fillMaxWidth().testTag("groq_key_field"),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = JYColor.Accent,
+                unfocusedBorderColor = JYColor.Hairline,
+                focusedContainerColor = JYColor.SurfaceHigh,
+                unfocusedContainerColor = JYColor.SurfaceHigh,
+                cursorColor = JYColor.Accent
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = {
+                    onSave(editedKey.trim())
+                    editedKey = ""
+                },
+                enabled = editedKey.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = JYColor.Accent,
+                    contentColor = JYColor.OnAccent
+                ),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.height(44.dp).testTag("groq_key_save")
+            ) {
+                Text("حفظ", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Spacer(Modifier.width(8.dp))
+            TextButton(
+                onClick = onTest,
+                enabled = hasKey && !testing,
+                modifier = Modifier.height(44.dp).testTag("groq_key_test")
+            ) {
+                Text(
+                    if (testing) "بيختبر…" else "اختبار",
+                    color = JYColor.Accent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            }
+            if (hasKey) {
+                TextButton(
+                    onClick = onClear,
+                    modifier = Modifier.height(44.dp).testTag("groq_key_clear")
+                ) {
+                    Text("مسح", color = JYColor.TextSecondary, fontSize = 14.sp)
+                }
+            }
+        }
+        if (message != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(text = message, color = JYColor.TextSecondary, fontSize = 12.sp)
         }
     }
 }
