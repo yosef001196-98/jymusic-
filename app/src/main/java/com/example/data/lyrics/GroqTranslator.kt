@@ -27,9 +27,10 @@ import java.io.IOException
  */
 class GroqTranslator(
     private val http: OkHttpClient,
-    private val apiKeyProvider: () -> String?,
     private val endpoint: String = ENDPOINT,
-    private val model: String = MODEL
+    private val model: String = MODEL,
+    // Last so callers can pass it as a trailing lambda: GroqTranslator(http) { keyStore.readKey() }
+    private val apiKeyProvider: () -> String?
 ) : LyricsTranslator {
 
     companion object {
