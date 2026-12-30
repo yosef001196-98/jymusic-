@@ -45,11 +45,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
@@ -466,34 +470,69 @@ fun HomeScreen(viewModel: MusicViewModel) {
                         )
                     }
 
-                    // Scrollable Tab Row (Chips Style)
+                }
+            },
+            bottomBar = {
+                // Lark-style bottom navigation with the floating mini player above it,
+                // in Spotify black and green.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0A0A0A))
+                        .navigationBarsPadding()
+                ) {
+                    if (playerState.currentSong != null && !isNowPlayingExpanded && !isSelecting) {
+                        MiniPlayer(
+                            playerState = playerState,
+                            translucent = false,
+                            showNextButton = true,
+                            onExpand = { viewModel.setNowPlayingExpanded(true) },
+                            onTogglePlay = { viewModel.togglePlayPause() },
+                            onNext = { viewModel.playNext() },
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
                     if (detailView == null && !isSearchVisible) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 8.dp, bottom = 4.dp)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             MusicTab.values().forEach { tab ->
                                 val isSelected = selectedTab == tab
-                                Box(
+                                Column(
                                     modifier = Modifier
+                                        .weight(1f)
                                         .clip(RoundedCornerShape(20.dp))
-                                        .background(if (isSelected) BrandGreen else SurfaceDark2)
+                                        .background(if (isSelected) BrandGreenGlow else Color.Transparent)
                                         .clickable {
                                             viewModel.setSelectedTab(tab)
                                             scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                        .padding(vertical = 8.dp)
                                         .testTag("tab_${tab.name.lowercase()}"),
-                                    contentAlignment = Alignment.Center
+                                    horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
+                                    Icon(
+                                        imageVector = when (tab) {
+                                            MusicTab.SONGS -> Icons.Default.LibraryMusic
+                                            MusicTab.TOP -> Icons.Default.TrendingUp
+                                            MusicTab.PLAYLISTS -> Icons.Default.PlaylistPlay
+                                            MusicTab.ARTISTS -> Icons.Default.Person
+                                            MusicTab.ALBUMS -> Icons.Default.Album
+                                        },
+                                        contentDescription = tab.title,
+                                        tint = if (isSelected) BrandGreen else TextSecondary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
                                     Text(
                                         text = tab.title,
-                                        color = if (isSelected) PitchBlack else TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
+                                        color = if (isSelected) BrandGreen else TextSecondary,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -917,17 +956,6 @@ fun HomeScreen(viewModel: MusicViewModel) {
                     )
                 }
 
-                // Elegant Floating Mini Player above bottom edge
-                if (playerState.currentSong != null && !isNowPlayingExpanded && !isSelecting) {
-                    MiniPlayer(
-                        playerState = playerState,
-                        translucent = false,
-                        onExpand = { viewModel.setNowPlayingExpanded(true) },
-                        onTogglePlay = { viewModel.togglePlayPause() },
-                        onNext = { viewModel.playNext() },
-                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
-                    )
-                }
             }
         }
 

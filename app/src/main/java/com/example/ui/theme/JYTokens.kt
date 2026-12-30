@@ -16,9 +16,9 @@ object JYColor {
     /** True black: saves battery on AMOLED panels. */
     val Background = Color(0xFF000000)
     /** Raised cards, bottom bars, the mini player. */
-    val Surface = Color(0xFF101010)
-    val SurfaceHigh = Color(0xFF181818)
-    val SurfaceHighest = Color(0xFF232323)
+    val Surface = Color(0xFF121212)
+    val SurfaceHigh = Color(0xFF1C1C1C)
+    val SurfaceHighest = Color(0xFF2A2A2A)
     /** 12% white: the only border weight in the app. */
     val Hairline = Color(0x1FFFFFFF)
     /** Single accent of the app: active state, progress, liked heart. */
@@ -85,10 +85,10 @@ object JYSpace {
 
 /** Corner radii. Square album art, soft cards, pills for chips. */
 object JYRadius {
-    val art = 8.dp
-    val card = 12.dp
-    val mini = 8.dp
-    val sheet = 24.dp
+    val art = 14.dp
+    val card = 20.dp
+    val mini = 20.dp
+    val sheet = 28.dp
     val pill = 999.dp
 }
 
@@ -101,13 +101,13 @@ object JYSize {
     /** Minimum touch target everywhere, Spotify-style. */
     val touch = 48.dp
     val navIcon = 24.dp
-    val rowArt = 52.dp
+    val rowArt = 56.dp
     val stepButton = 56.dp
     val stepIcon = 34.dp
     val modeIcon = 22.dp
     val playButton = 64.dp
     val playIcon = 30.dp
-    val miniArt = 48.dp
+    val miniArt = 52.dp
     val miniPlayIcon = 28.dp
     val progressHeight = 4.dp
     val miniProgressHeight = 2.dp

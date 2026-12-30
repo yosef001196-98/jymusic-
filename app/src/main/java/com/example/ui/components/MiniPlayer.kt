@@ -177,7 +177,7 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .size(JYSize.miniArt)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(palette.surfaceHighest),
                     contentAlignment = Alignment.Center
                 ) {
@@ -243,13 +243,14 @@ fun MiniPlayer(
                 modifier = Modifier
                     .size(JYSize.touch)
                     .clip(RoundedCornerShape(JYRadius.pill))
+                    .background(palette.accent)
                     .clickable(onClick = onTogglePlay)
                     .testTag("mini_play_button"),
                 contentAlignment = Alignment.Center
             ) {
                 if (playerState.isBuffering) {
                     CircularProgressIndicator(
-                        color = palette.accent,
+                        color = palette.onAccent,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(22.dp)
                     )
@@ -257,7 +258,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = if (playerState.isPlaying) JYIcons.Pause else JYIcons.Play,
                         contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                        tint = palette.textPrimary,
+                        tint = palette.onAccent,
                         modifier = Modifier.size(JYSize.miniPlayIcon)
                     )
                 }
