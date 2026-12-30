@@ -49,15 +49,28 @@ fun QueueSheet(
     onRemove: (index: Int) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val current = queue.getOrNull(currentIndex)
-    val firstUpcoming = currentIndex + 1
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = SurfaceDark2
     ) {
-        Column(
+        QueueSheetContent(queue, currentIndex, queueItemIds, onMove, onRemove)
+    }
+}
+
+/** The queue list itself, split out so screenshot tests can render it without the sheet window. */
+@Composable
+fun QueueSheetContent(
+    queue: List<Song>,
+    currentIndex: Int,
+    queueItemIds: List<Long> = emptyList(),
+    onMove: (from: Int, to: Int) -> Unit,
+    onRemove: (index: Int) -> Unit
+) {
+    val current = queue.getOrNull(currentIndex)
+    val firstUpcoming = currentIndex + 1
+    Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
@@ -159,5 +172,4 @@ fun QueueSheet(
                 }
             }
         }
-    }
 }
