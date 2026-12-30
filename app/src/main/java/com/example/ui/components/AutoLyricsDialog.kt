@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -116,7 +118,7 @@ fun AutoLyricsDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         LyricsScreen(
             song = song,
@@ -174,13 +176,12 @@ internal fun LyricsScreen(
     offsetMs: Int = 0,
     onOffsetChange: (Int) -> Unit = {}
 ) {
+    // Full screen: tapping the lyrics fills the whole screen with the words,
+    // no card in the middle. The X in the header (and system back) closes it.
     Surface(
-        shape = RoundedCornerShape(22.dp),
         color = SurfaceDark2,
-        border = BorderStroke(1.dp, SurfaceBorder),
         modifier = Modifier
-            .fillMaxWidth(0.94f)
-            .fillMaxHeight(0.88f)
+            .fillMaxSize()
             .testTag("auto_lyrics_dialog")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -194,39 +195,9 @@ internal fun LyricsScreen(
             )
             Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
         }
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
             Header(song = song, onDismiss = onDismiss)
             Spacer(modifier = Modifier.height(12.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(176.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(SurfaceDark3),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!song.albumArtUri.isNullOrEmpty()) {
-                        AsyncImage(
-                            model = song.albumArtUri,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = TextSecondary,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.hasManual -> ManualBody(
@@ -656,10 +627,8 @@ private fun Actions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onRetry) {
-                Icon(Icons.Default.Refresh, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("حدّث", color = TextSecondary, fontSize = 12.sp)
+            IconButton(onClick = onRetry) {
+                Icon(Icons.Default.Refresh, contentDescription = "حدّث", tint = TextSecondary, modifier = Modifier.size(18.dp))
             }
             // Lyrics size: two taps, remembered for the next time.
             TextButton(
@@ -719,42 +688,6 @@ private fun Actions(
         }
     }
 
-    // Lyric timing: when the words run ahead of or behind the music, this moves them in half
-    // second steps. The value is per track and remembered.
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "توقيت الكلمات",
-            color = TextTertiary,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(end = 6.dp)
-        )
-        TextButton(
-            onClick = { onOffsetChange(offsetMs - 500) },
-            enabled = offsetMs > -5000,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.testTag("lyrics_offset_back")
-        ) {
-            Text("−0.5s", color = if (offsetMs > -5000) TextSecondary else TextTertiary, fontSize = 11.sp)
-        }
-        Text(
-            text = String.format(java.util.Locale.US, "%+.1fs", offsetMs / 1000f),
-            color = if (offsetMs == 0) TextTertiary else BrandGreen,
-            fontSize = 12.sp,
-            modifier = Modifier.testTag("lyrics_offset_value")
-        )
-        TextButton(
-            onClick = { onOffsetChange(offsetMs + 500) },
-            enabled = offsetMs < 5000,
-            contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.testTag("lyrics_offset_forward")
-        ) {
-            Text("+0.5s", color = if (offsetMs < 5000) TextSecondary else TextTertiary, fontSize = 11.sp)
-        }
-    }
     }
 }
 
