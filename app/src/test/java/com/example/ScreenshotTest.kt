@@ -699,7 +699,7 @@ class ScreenshotTest {
                     ),
                     positionMs = 26000,
                     onDismiss = {}, onTranslate = {}, onEdit = {},
-                    onWrongSong = {}, onRetry = {},
+                    onRetry = {},
                     onSearchAgain = {}, onSearchTitle = {}, onSearchArtist = {},
                     onSeek = null
                 )

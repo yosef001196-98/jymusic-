@@ -125,7 +125,6 @@ fun AutoLyricsDialog(
             onDismiss = onDismiss,
             onTranslate = viewModel::toggleTranslation,
             onEdit = { showEditor = true },
-            onWrongSong = viewModel::toggleSearchFields,
             onRetry = { viewModel.refresh(force = true) },
             onSearchAgain = viewModel::searchAgain,
             onSearchTitle = viewModel::updateSearchTitle,
@@ -165,7 +164,6 @@ internal fun LyricsScreen(
     onDismiss: () -> Unit,
     onTranslate: () -> Unit,
     onEdit: () -> Unit,
-    onWrongSong: () -> Unit,
     onRetry: () -> Unit,
     onSearchAgain: () -> Unit,
     onSearchTitle: (String) -> Unit,
@@ -197,7 +195,7 @@ internal fun LyricsScreen(
             Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
         }
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Header(song = song, state = state, onTranslate = onTranslate, onDismiss = onDismiss)
+            Header(song = song, onDismiss = onDismiss)
             Spacer(modifier = Modifier.height(12.dp))
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -275,7 +273,7 @@ internal fun LyricsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Actions(
                 state = state,
-                onWrongSong = onWrongSong,
+                onTranslate = onTranslate,
                 onRetry = onRetry,
                 fontScale = fontScale,
                 onFontScaleChange = onFontScaleChange,
@@ -290,11 +288,8 @@ internal fun LyricsScreen(
 @Composable
 private fun Header(
     song: Song,
-    state: AutoLyricsUiState,
-    onTranslate: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -309,46 +304,6 @@ private fun Header(
                 fontSize = 12.sp,
                 maxLines = 1
             )
-        }
-        // The translate action lives up here now: a small translucent pill, out of the reading
-        // column, instead of a full-width button under the lyrics.
-        if (hasText) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0x2EFFFFFF))
-                    .clickable(enabled = !state.translating) { onTranslate() }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .testTag("lyrics_translate_pill")
-            ) {
-                if (state.translating) {
-                    CircularProgressIndicator(
-                        color = TextPrimary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(13.dp)
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.Translate,
-                        contentDescription = null,
-                        tint = TextPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = when {
-                        state.translating -> "بيترجم…"
-                        state.showTranslation -> "اقفل"
-                        else -> "ترجم"
-                    },
-                    color = TextPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
         }
         IconButton(onClick = onDismiss) {
             Icon(Icons.Default.Close, contentDescription = "اقفل", tint = TextSecondary)
@@ -685,7 +640,7 @@ private fun CenteredNote(title: String, body: String) {
 @Composable
 private fun Actions(
     state: AutoLyricsUiState,
-    onWrongSong: () -> Unit,
+    onTranslate: () -> Unit,
     onRetry: () -> Unit,
     fontScale: Float = 1f,
     onFontScaleChange: (Float) -> Unit = {},
@@ -723,13 +678,44 @@ private fun Actions(
                 Text("A+", color = if (fontScale < 1.6f) TextSecondary else TextTertiary, fontSize = 13.sp)
             }
         }
-        // Same control both ways: it opens the fields, and closes them again.
-        TextButton(onClick = onWrongSong) {
-            Text(
-                text = if (state.showSearch) "اقفل" else "مش دي الأغنية؟",
-                color = if (state.showSearch) BrandGreen else TextSecondary,
-                fontSize = 12.sp
-            )
+        // Translation toggle down here at the bottom right, within thumb reach.
+        val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
+        if (hasText) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x2EFFFFFF))
+                    .clickable(enabled = !state.translating) { onTranslate() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .testTag("lyrics_translate_pill")
+            ) {
+                if (state.translating) {
+                    CircularProgressIndicator(
+                        color = TextPrimary,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.Translate,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        state.translating -> "بيترجم…"
+                        state.showTranslation -> "اقفل"
+                        else -> "ترجم"
+                    },
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 
