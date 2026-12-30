@@ -48,7 +48,7 @@ class JYMusicAppWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_title, song.title)
                 views.setTextViewText(R.id.widget_artist, song.artist)
             } else {
-                views.setTextViewText(R.id.widget_title, "JY Music")
+                views.setTextViewText(R.id.widget_title, "Music")
                 views.setTextViewText(R.id.widget_artist, "Ready to play")
             }
 

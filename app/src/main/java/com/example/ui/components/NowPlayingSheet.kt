@@ -399,7 +399,7 @@ private fun TopBar(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = album.ifBlank { "JY Music" },
+                text = album.ifBlank { "Music" },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.textPrimary,
