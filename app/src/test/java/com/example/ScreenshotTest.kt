@@ -45,7 +45,7 @@ import com.example.ui.components.MiniPlayer
 import com.example.ui.components.PlaybackHealthDialog
 import com.example.ui.components.DetailViewScreen
 import com.example.ui.components.NowPlayingSheet
-import com.example.ui.components.QueueSheet
+import com.example.ui.components.QueueSheetContent
 import com.example.ui.components.SelectionActionBar
 import com.example.ui.components.SelectionTopBar
 import com.example.ui.components.SongItemRow
@@ -817,11 +817,11 @@ class ScreenshotTest {
     fun fixQueue() = shoot("fix_queue") {
         MyApplicationTheme {
             Box(Modifier.fillMaxSize().background(JYColor.Background)) {
-                QueueSheet(
+                QueueSheetContent(
                     queue = songs,
                     currentIndex = 1,
                     queueItemIds = songs.indices.map { (it + 1).toLong() },
-                    onDismiss = {}, onMove = { _, _ -> }, onRemove = {}
+                    onMove = { _, _ -> }, onRemove = {}
                 )
             }
         }
