@@ -149,25 +149,3 @@ dependencies {
 }
 
 
-// Temporary CI diagnostic: surface root failure + unit test failures as annotations.
-gradle.buildFinished {
-    failure?.let { f ->
-        var cause: Throwable? = f
-        val chain = mutableListOf<String>()
-        while (cause != null) {
-            chain.add("${cause.javaClass.simpleName}: ${cause.message?.take(250)}")
-            cause = cause.cause
-        }
-        println("::error title=BUILD-FAILURE::" + chain.joinToString(" <- ").replace("\n", " | ").take(900))
-    }
-    val reports = fileTree("build/test-results/testDebugUnitTest") { include("*.xml") }
-    reports.forEach { xml ->
-        val text = xml.readText()
-        Regex("<failure message=\"([^\"]{0,250})").findAll(text).take(5).forEach {
-            println("::error title=TEST-FAILURE ${xml.name}::" + it.groupValues[1].replace("\n", " | ").take(400))
-        }
-        Regex("<error message=\"([^\"]{0,250})").findAll(text).take(5).forEach {
-            println("::error title=TEST-ERROR ${xml.name}::" + it.groupValues[1].replace("\n", " | ").take(400))
-        }
-    }
-}
