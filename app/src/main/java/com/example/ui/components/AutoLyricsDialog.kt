@@ -29,7 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,7 +56,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -107,7 +107,10 @@ fun AutoLyricsDialog(
     fontScale: Float = 1f,
     onFontScaleChange: (Float) -> Unit = {},
     offsetMs: Int = 0,
-    onOffsetChange: (Int) -> Unit = {}
+    onOffsetChange: (Int) -> Unit = {},
+    isPlaying: Boolean = false,
+    durationMs: Long = 0L,
+    onTogglePlayPause: (() -> Unit)? = null
 ) {
     val viewModel: AutoLyricsViewModel = viewModel(
         key = "auto-lyrics-${song.id}",
@@ -135,7 +138,10 @@ fun AutoLyricsDialog(
             fontScale = fontScale,
             onFontScaleChange = onFontScaleChange,
             offsetMs = offsetMs,
-            onOffsetChange = onOffsetChange
+            onOffsetChange = onOffsetChange,
+            isPlaying = isPlaying,
+            durationMs = durationMs,
+            onTogglePlayPause = onTogglePlayPause
         )
     }
 
@@ -174,7 +180,10 @@ internal fun LyricsScreen(
     fontScale: Float = 1f,
     onFontScaleChange: (Float) -> Unit = {},
     offsetMs: Int = 0,
-    onOffsetChange: (Int) -> Unit = {}
+    onOffsetChange: (Int) -> Unit = {},
+    isPlaying: Boolean = false,
+    durationMs: Long = 0L,
+    onTogglePlayPause: (() -> Unit)? = null
 ) {
     // Full screen: tapping the lyrics fills the whole screen with the words,
     // no card in the middle. The X in the header (and system back) closes it.
@@ -185,19 +194,16 @@ internal fun LyricsScreen(
             .testTag("auto_lyrics_dialog")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-        // The song's own cover, blurred and dimmed, as the background of the screen.
-        if (!song.albumArtUri.isNullOrEmpty()) {
-            AsyncImage(
-                model = song.albumArtUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(40.dp)
-            )
-            Box(modifier = Modifier.matchParentSize().background(Color(0xD9000000)))
-        }
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Header(song = song, onDismiss = onDismiss)
-            Spacer(modifier = Modifier.height(12.dp))
+            MiniPlayerHeader(
+                song = song,
+                isPlaying = isPlaying,
+                positionMs = positionMs,
+                durationMs = if (durationMs > 0) durationMs else song.durationMs,
+                onTogglePlayPause = onTogglePlayPause,
+                onDismiss = onDismiss
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             Box(modifier = Modifier.weight(1f)) {
                 when {
                     state.hasManual -> ManualBody(
@@ -239,45 +245,122 @@ internal fun LyricsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(color = SurfaceBorder, thickness = 1.dp)
-            Spacer(modifier = Modifier.height(8.dp))
-            Actions(
-                state = state,
-                onTranslate = onTranslate,
-                onRetry = onRetry,
-                fontScale = fontScale,
-                onFontScaleChange = onFontScaleChange,
-                offsetMs = offsetMs,
-                onOffsetChange = onOffsetChange
-            )
+        }
+        // Floating pill at the bottom right, within thumb reach: translation only.
+        val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
+        if (hasText) {
+            Surface(
+                color = Color(0xFF333333),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, SurfaceBorder),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 18.dp, bottom = 22.dp)
+            ) {
+                IconButton(
+                    onClick = onTranslate,
+                    enabled = !state.translating,
+                    modifier = Modifier.size(52.dp).testTag("lyrics_translate_pill")
+                ) {
+                    if (state.translating) {
+                        CircularProgressIndicator(color = TextPrimary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    } else {
+                        Icon(
+                            Icons.Default.Translate,
+                            contentDescription = if (state.showTranslation) "اقفل الترجمة" else "ترجم",
+                            tint = if (state.showTranslation) BrandGreen else TextPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
         }
         }
     }
 }
 
 @Composable
-private fun Header(
+private fun MiniPlayerHeader(
     song: Song,
+    isPlaying: Boolean,
+    positionMs: Long?,
+    durationMs: Long,
+    onTogglePlayPause: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "ترجمة",
-                color = TextPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "${song.title} • ${song.artist}",
-                color = TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1
-            )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SurfaceDark3),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!song.albumArtUri.isNullOrEmpty()) {
+                    AsyncImage(
+                        model = song.albumArtUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(26.dp))
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = song.title,
+                    color = TextPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = song.artist,
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                // Thin progress line under the names, like a mini player.
+                val fraction = if (positionMs != null && durationMs > 0) {
+                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else 0f
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x33FFFFFF))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(BrandGreen)
+                    )
+                }
+            }
+            if (onTogglePlayPause != null) {
+                IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(52.dp)) {
+                    Icon(
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "إيقاف" else "تشغيل",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
         }
-        IconButton(onClick = onDismiss) {
-            Icon(Icons.Default.Close, contentDescription = "اقفل", tint = TextSecondary)
+        // Small chevron to close, centred under the mini player.
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "اقفل", tint = TextTertiary, modifier = Modifier.size(26.dp))
+            }
         }
     }
 }
@@ -543,9 +626,9 @@ private fun LyricsList(
             )
             val lineColor by animateColorAsState(
                 targetValue = when {
-                    isActive -> BrandGreen
-                    activeIndex >= 0 -> TextPrimary
-                    else -> TextPrimary
+                    isActive -> Color.White
+                    activeIndex >= 0 -> Color(0xFFBDBDBD)
+                    else -> Color(0xFFD6D6D6)
                 },
                 animationSpec = tween(durationMillis = 220),
                 label = "line_color"
@@ -558,13 +641,13 @@ private fun LyricsList(
                         if (onSeek != null && line.isTimed) Modifier.clickable { onSeek(line.startMs) }
                         else Modifier
                     )
-                    .padding(vertical = 6.dp)
+                    .padding(vertical = 10.dp)
             ) {
                 Text(
                     text = line.text,
                     color = lineColor,
-                    fontSize = ((14f + 4f * emphasis) * fontScale).sp,
-                    lineHeight = ((20f + 6f * emphasis) * fontScale).sp,
+                    fontSize = ((22f + 2f * emphasis) * fontScale).sp,
+                    lineHeight = ((30f + 4f * emphasis) * fontScale).sp,
                     fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal
                 )
                 if (showTranslation) {
@@ -573,15 +656,15 @@ private fun LyricsList(
                         Text(
                             text = translated,
                             color = TextSecondary,
-                            fontSize = (11f * fontScale).sp,
-                            lineHeight = (16f * fontScale).sp,
+                            fontSize = (15f * fontScale).sp,
+                            lineHeight = (21f * fontScale).sp,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
                 }
             }
         }
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        item { Spacer(modifier = Modifier.height(96.dp)) }
     }
 }
 
@@ -605,89 +688,6 @@ private fun CenteredNote(title: String, body: String) {
             fontSize = 12.sp,
             textAlign = TextAlign.Center
         )
-    }
-}
-
-@Composable
-private fun Actions(
-    state: AutoLyricsUiState,
-    onTranslate: () -> Unit,
-    onRetry: () -> Unit,
-    fontScale: Float = 1f,
-    onFontScaleChange: (Float) -> Unit = {},
-    offsetMs: Int = 0,
-    onOffsetChange: (Int) -> Unit = {}
-) {
-    // Only the two real actions live down here. Editing by hand belongs with the fields that
-    // appear once the song turns out to be wrong, not in the everyday row.
-    Column(modifier = Modifier.fillMaxWidth()) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onRetry) {
-                Icon(Icons.Default.Refresh, contentDescription = "حدّث", tint = TextSecondary, modifier = Modifier.size(18.dp))
-            }
-            // Lyrics size: two taps, remembered for the next time.
-            TextButton(
-                onClick = { onFontScaleChange((fontScale - 0.1f).coerceAtLeast(0.8f)) },
-                enabled = fontScale > 0.8f,
-                contentPadding = PaddingValues(horizontal = 6.dp)
-            ) {
-                Text("A-", color = if (fontScale > 0.8f) TextSecondary else TextTertiary, fontSize = 12.sp)
-            }
-            TextButton(
-                onClick = { onFontScaleChange((fontScale + 0.1f).coerceAtMost(1.6f)) },
-                enabled = fontScale < 1.6f,
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.testTag("lyrics_font_up")
-            ) {
-                Text("A+", color = if (fontScale < 1.6f) TextSecondary else TextTertiary, fontSize = 13.sp)
-            }
-        }
-        // Translation toggle down here at the bottom right, within thumb reach.
-        val hasText = state.hasManual || state.auto?.displayLines?.isNotEmpty() == true
-        if (hasText) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0x2EFFFFFF))
-                    .clickable(enabled = !state.translating) { onTranslate() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("lyrics_translate_pill")
-            ) {
-                if (state.translating) {
-                    CircularProgressIndicator(
-                        color = TextPrimary,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(13.dp)
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.Translate,
-                        contentDescription = null,
-                        tint = TextPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = when {
-                        state.translating -> "بيترجم…"
-                        state.showTranslation -> "اقفل"
-                        else -> "ترجم"
-                    },
-                    color = TextPrimary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-
     }
 }
 

@@ -1116,6 +1116,11 @@ fun HomeScreen(viewModel: MusicViewModel) {
                             if (!playerState.isPlaying) viewModel.togglePlayPause()
                         }
                     } else null,
+                    isPlaying = playerState.currentSong?.id == lyricsTarget.id && playerState.isPlaying,
+                    durationMs = if (playerState.currentSong?.id == lyricsTarget.id) playerState.durationMs else lyricsTarget.durationMs,
+                    onTogglePlayPause = if (playerState.currentSong?.id == lyricsTarget.id) {
+                        { viewModel.togglePlayPause() }
+                    } else null,
                     fontScale = prefs.lyricFontScale,
                     onFontScaleChange = { viewModel.setLyricFontScale(it) },
                     offsetMs = lyricOffset,

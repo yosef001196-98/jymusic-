@@ -698,6 +698,9 @@ class ScreenshotTest {
                         showTranslation = true
                     ),
                     positionMs = 26000,
+                    isPlaying = true,
+                    durationMs = 200000,
+                    onTogglePlayPause = {},
                     onDismiss = {}, onTranslate = {}, onEdit = {},
                     onRetry = {},
                     onSearchAgain = {}, onSearchTitle = {}, onSearchArtist = {},
