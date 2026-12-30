@@ -148,20 +148,3 @@ dependencies {
   "ksp"(libs.moshi.kotlin.codegen)
 }
 
-// Temporary CI diagnostic: surface the root failure as an annotation.
-val capturedErrors = mutableListOf<String>()
-logging.addStandardErrorListener { msg ->
-    msg.toString().lines().filter { it.startsWith("e: ") || it.contains("error:") }.forEach { capturedErrors.add(it.take(300)) }
-}
-gradle.buildFinished {
-    capturedErrors.distinct().take(15).forEach { println("::error title=KOTLIN::" + it.replace("\n", " ")) }
-    failure?.let { f ->
-        var cause: Throwable? = f
-        val chain = mutableListOf<String>()
-        while (cause != null) {
-            chain.add("${cause.javaClass.simpleName}: ${cause.message?.take(300)}")
-            cause = cause.cause
-        }
-        println("::error title=BUILD-FAILURE::" + chain.joinToString(" <- ").replace("\n", " | ").take(900))
-    }
-}
