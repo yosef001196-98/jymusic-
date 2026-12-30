@@ -800,7 +800,7 @@ class ScreenshotTest {
                         currentPositionMs = 67000, durationMs = 200000,
                         queue = songs, queueIndex = 4,
                         isShuffle = true,
-                        repeatMode = com.example.data.media.RepeatMode.ALL
+                        repeatMode = com.example.data.model.RepeatMode.ALL
                     ),
                     onClose = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
                     onSeek = {}, onToggleShuffle = {}, onCycleRepeat = {},
